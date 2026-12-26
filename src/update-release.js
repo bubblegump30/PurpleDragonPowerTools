@@ -109,6 +109,16 @@ function publicRelease(release) {
   };
 }
 
+// "recurring" is the timer that runs while the app stays open; the startup policy is launch-only.
+function isUpdateCheckDue(settings, now = Date.now(), recurring = false) {
+  const policy = settings.checkPolicy;
+  if (policy === 'manual') return false;
+  if (policy === 'startup') return !recurring;
+  const interval = CHECK_INTERVALS[policy] ?? CHECK_INTERVALS.daily;
+  const last = Date.parse(settings.lastCheckAt || '');
+  return !Number.isFinite(last) || now - last >= interval;
+}
+
 function createUpdateReleaseCenter({ app, shell, dialog, healthCheck = () => ({ok:true}), logDiagnostic = () => {}, addActivity = () => {}, notify = () => {}, progress = () => {} }) {
   let cache = null;
   let pending = null;
@@ -171,15 +181,6 @@ function createUpdateReleaseCenter({ app, shell, dialog, healthCheck = () => ({o
     fs.writeFileSync(tmp, JSON.stringify(clean, null, 2), 'utf8');
     fs.renameSync(tmp, file);
     return clean;
-  }
-
-  function isDue(settings) {
-    const policy = settings.checkPolicy;
-    if (policy === 'manual') return false;
-    if (policy === 'startup') return true;
-    const interval = CHECK_INTERVALS[policy] ?? CHECK_INTERVALS.daily;
-    const last = Date.parse(settings.lastCheckAt || '');
-    return !Number.isFinite(last) || Date.now() - last >= interval;
   }
 
   function stateFromSettings(settings, extra = {}) {
@@ -249,7 +250,7 @@ function createUpdateReleaseCenter({ app, shell, dialog, healthCheck = () => ({o
   async function checkForUpdates({ force = false } = {}) {
     if (pending) return pending;
     const settings = readSettings();
-    if (!force && !isDue(settings)) return cache || stateFromSettings(settings, { skipped: true, reason: 'Update check is not due yet.' });
+    if (!force && !isUpdateCheckDue(settings)) return cache || stateFromSettings(settings, { skipped: true, reason: 'Update check is not due yet.' });
 
     pending = (async () => {
       try {
@@ -407,13 +408,15 @@ function createUpdateReleaseCenter({ app, shell, dialog, healthCheck = () => ({o
     getTransactionStatus,
     noteRendererReady,
     noteLaunchRecovery,
-    shouldCheckOnStartup: () => isDue(readSettings()),
+    shouldCheckOnStartup: () => isUpdateCheckDue(readSettings()),
+    shouldCheckRecurring: () => isUpdateCheckDue(readSettings(), Date.now(), true),
     openRelease
   };
 }
 
 module.exports = {
   createUpdateReleaseCenter,
+  isUpdateCheckDue,
   compareVersions,
   parseVersion,
   OFFICIAL_REPOSITORY

@@ -5,7 +5,7 @@ folder. Electron 44+ then downloads its native Windows binary on demand.
 `scripts\run.ps1` performs both steps and validates Electron's generated
 path.txt / executable before launching PowerTools.
 
-Electron is pinned to 44.2.0 for this release.
+Electron is pinned to 44.13.3 for this release.
 Packaging dependencies are intentionally excluded from this runtime.
 Use scripts\repair-runtime.ps1 to remove and rebuild only this generated runtime.
 

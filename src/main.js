@@ -1,7 +1,10 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Notification, screen, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Notification, screen, safeStorage, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const workspace = require('./workspace');
 const statusTools = require('./status-notifications');
+const background = require('./background-mode');
+const identity = require('./system-identity');
+const { REBOOT_PENDING_SCRIPT, FIREWALL_PROFILES_SCRIPT } = require('./security-status');
 const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -21,6 +24,11 @@ let previousSessionState = null;
 let currentSessionState = null;
 
 let mainWindow;
+let tray = null;
+let quitting = false;
+let closePromptOpen = false;
+let pendingMaximize = false;
+let cachedBackgroundPreferences = null;
 let previousCpuSamples = null;
 let cachedStaticInfo = null;
 let cachedStaticAt = 0;
@@ -234,12 +242,109 @@ ipcMain.handle('notifications:getPreferences',event=>event.sender===mainWindow?.
 ipcMain.handle('notifications:savePreferences',(event,payload)=>{
   if(event.sender!==mainWindow?.webContents)return {ok:false,error:'Untrusted window'};
   if(typeof payload?.quiet!=='boolean'||typeof payload?.infoToasts!=='boolean')return {ok:false,error:'Invalid preferences'};
-  try {
-    const prefs=statusTools.preferences(payload),file=notificationPreferencesPath(),temporary=file+'.tmp';
-    fs.writeFileSync(temporary,JSON.stringify(prefs),'utf8');fs.renameSync(temporary,file);cachedNotificationPreferences=prefs;
-    return {ok:true};
-  } catch(error) {return {ok:false,error:String(error.message||error)};}
+  try { writeNotificationPreferences(payload); return {ok:true}; }
+  catch(error) {return {ok:false,error:String(error.message||error)};}
 });
+function writeNotificationPreferences(input) {
+  const prefs=statusTools.preferences(input);
+  writeJsonAtomic(notificationPreferencesPath(),prefs);
+  cachedNotificationPreferences=prefs;
+}
+function writeJsonAtomic(file,value) {
+  const temporary=file+'.tmp';
+  fs.writeFileSync(temporary,JSON.stringify(value),'utf8');fs.renameSync(temporary,file);
+}
+
+// v2.6.0 Always Ready: tray, close behaviour and Windows startup.
+function backgroundPreferencesPath() { return path.join(app.getPath('userData'),'background-preferences.json'); }
+function getBackgroundPreferences() {
+  if (cachedBackgroundPreferences) return cachedBackgroundPreferences;
+  let raw = null;
+  try { const file=backgroundPreferencesPath(); if (fs.existsSync(file)) raw=JSON.parse(fs.readFileSync(file,'utf8')); }
+  catch (error) { writeDiagnostic('background preferences load', error); }
+  return cachedBackgroundPreferences = background.normalize(raw);
+}
+function writeBackgroundPreferences(input) {
+  const prefs=background.normalize({...getBackgroundPreferences(),...input});
+  writeJsonAtomic(backgroundPreferencesPath(),prefs);
+  cachedBackgroundPreferences=prefs;
+}
+function windowsStartupState() {
+  const support=background.startupSupport({platform:process.platform,packaged:app.isPackaged,portable:Boolean(process.env.PORTABLE_EXECUTABLE_DIR)});
+  if (!support.supported) return {...support,enabled:false,blocked:false};
+  // Electron only finds an entry whose path contains spaces when that path is quoted.
+  const item=(app.getLoginItemSettings({path:`"${process.execPath}"`}).launchItems||[]).find(entry=>entry.name===background.RUN_ENTRY_NAME);
+  return {...support,enabled:Boolean(item),blocked:Boolean(item && !item.enabled)};
+}
+function setWindowsStartup(enabled) {
+  app.setLoginItemSettings({openAtLogin:enabled,name:background.RUN_ENTRY_NAME,path:process.execPath,args:background.loginArgs(getBackgroundPreferences().startHidden)});
+}
+function backgroundState() {
+  return {ok:true,...getBackgroundPreferences(),trayReady:Boolean(tray),startup:windowsStartupState(),notifications:getNotificationPreferences()};
+}
+function broadcastBackgroundState() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('background:changed',backgroundState());
+}
+ipcMain.handle('background:get',event=>event.sender===mainWindow?.webContents?backgroundState():{ok:false,error:'Untrusted window'});
+ipcMain.handle('background:save',(event,payload)=>{
+  if (event.sender!==mainWindow?.webContents) return {ok:false,error:'Untrusted window'};
+  if (!background.CLOSE_ACTIONS.includes(payload?.closeAction)||typeof payload?.startHidden!=='boolean'||typeof payload?.startWithWindows!=='boolean') return {ok:false,error:'Invalid preferences'};
+  try {
+    const before=getBackgroundPreferences(),startup=windowsStartupState();
+    writeBackgroundPreferences({closeAction:payload.closeAction,startHidden:payload.startHidden});
+    const changed=payload.startWithWindows!==(startup.enabled&&!startup.blocked)||(payload.startWithWindows&&before.startHidden!==payload.startHidden);
+    if (startup.supported && changed) setWindowsStartup(payload.startWithWindows);
+    return backgroundState();
+  } catch (error) { writeDiagnostic('background preferences save', error); return {ok:false,error:String(error.message||error)}; }
+});
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  if (pendingMaximize) { pendingMaximize=false; mainWindow.maximize(); }
+  recoverWindowBounds();
+  mainWindow.focus();
+}
+async function askCloseAction() {
+  if (closePromptOpen) return;
+  closePromptOpen=true;
+  try {
+    const {response}=await dialog.showMessageBox(mainWindow,{
+      type:'question',title:'Close PowerTools',message:'Keep PowerTools running in the background?',
+      detail:'In the tray, your automation rules, alerts and scheduled update checks keep working. If you quit, they stop until you open PowerTools again.\n\nPowerTools will remember your choice. You can change it in Settings.',
+      buttons:['Keep Running in Tray','Quit PowerTools','Cancel'],defaultId:0,cancelId:2,noLink:true
+    });
+    if (response===2) return;
+    try { writeBackgroundPreferences({closeAction:response===0?'tray':'quit'}); broadcastBackgroundState(); }
+    catch (error) { writeDiagnostic('background preferences save', error); }
+    if (response===0) mainWindow?.hide(); else app.quit();
+  } finally { closePromptOpen=false; }
+}
+function trayMenu() {
+  return Menu.buildFromTemplate(background.menuTemplate({
+    automationReady:automationInitialized,
+    automationEnabled:automationSettings.masterEnabled!==false,
+    quiet:getNotificationPreferences().quiet
+  },{
+    open:showMainWindow,
+    toggleAutomation:()=>setAutomationMasterEnabled(automationSettings.masterEnabled===false).then(broadcastBackgroundState).catch(error=>writeDiagnostic('tray automation',error)),
+    toggleQuiet:()=>{ try { const prefs=getNotificationPreferences(); writeNotificationPreferences({...prefs,quiet:!prefs.quiet}); broadcastBackgroundState(); } catch(error) { writeDiagnostic('tray quiet mode',error); } },
+    checkUpdates:()=>{ showMainWindow(); mainWindow?.webContents.send('app:command','check-updates'); },
+    quit:()=>app.quit()
+  }));
+}
+function createTray() {
+  try {
+    const icon=nativeImage.createFromPath(path.join(__dirname,'assets','purple-dragon-foundation-mark.ico'));
+    if (icon.isEmpty()) throw Error('Tray icon could not be loaded.');
+    tray=new Tray(icon);
+    tray.setToolTip('Purple Dragon PowerTools');
+    tray.on('click',showMainWindow);
+    // Built on each open so labels always match the current state.
+    tray.on('right-click',()=>tray.popUpContextMenu(trayMenu()));
+  } catch (error) { tray=null; writeDiagnostic('tray', error); }
+}
 
 function windowStatePath() {
   try { return path.join(app.getPath('userData'), 'window-state.json'); }
@@ -261,7 +366,8 @@ function readWindowState() {
   } catch (error) { writeDiagnostic('window state load', error); return fitWindowState(); }
 }
 function recoverWindowBounds() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
+  // Moving a hidden maximized window would reveal it; showMainWindow re-checks instead.
+  if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
   const saved = mainWindow.isMaximized() ? mainWindow.getNormalBounds() : mainWindow.getBounds();
   const fitted = fitWindowState(saved);
   mainWindow.setMinimumSize(fitted.minWidth, fitted.minHeight);
@@ -280,7 +386,7 @@ function saveWindowStateNow() {
     const file = windowStatePath();
     if (!file) return;
     const bounds = mainWindow.isMaximized() ? mainWindow.getNormalBounds() : mainWindow.getBounds();
-    fs.writeFileSync(file, JSON.stringify({ ...bounds, maximized: mainWindow.isMaximized(), savedAt: new Date().toISOString() }, null, 2), 'utf8');
+    fs.writeFileSync(file, JSON.stringify({ ...bounds, maximized: pendingMaximize || mainWindow.isMaximized(), savedAt: new Date().toISOString() }, null, 2), 'utf8');
   } catch (error) { writeDiagnostic('window state save', error); }
 }
 
@@ -407,7 +513,7 @@ function getStableReleaseStatus() {
   const sensorDir = sensorBridgeDirectory();
   const sensorPresent = fs.existsSync(path.join(sensorDir,'LibreHardwareMonitorLib.dll')) && fs.existsSync(path.join(sensorDir,'hardware-sensor-bridge.ps1'));
   const checks = [
-    { id:'version', label:'Stable version', ok:app.getVersion()==='2.5.2', detail:`Runtime version ${app.getVersion()}` },
+    { id:'version', label:'Stable version', ok:app.getVersion()==='2.6.0', detail:`Runtime version ${app.getVersion()}` },
     { id:'renderer', label:'Renderer bridge', ok:Boolean(rendererReadyAt && mainWindow && !mainWindow.isDestroyed()), detail:rendererReadyAt ? 'UI-ready handshake received.' : 'Waiting for renderer ready signal.' },
     { id:'userdata', label:'Local data directory', ok:writable, detail:writable ? 'PowerTools local data directory is writable.' : 'PowerTools local data directory is not writable.' },
     { id:'runtime', label:'Core runtime files', ok:runtimeFiles.every(fs.existsSync), detail:runtimeFiles.every(fs.existsSync) ? 'HTML, preload, renderer, and styles are present.' : 'One or more required UI runtime files are missing.' },
@@ -433,8 +539,9 @@ function getStableReleaseStatus() {
   };
 }
 
-function createWindow() {
+function createWindow(hidden = false) {
   const savedWindow = readWindowState();
+  pendingMaximize = hidden && savedWindow.maximized;
   mainWindow = new BrowserWindow({
     width: savedWindow.width || 1540,
     height: savedWindow.height || 980,
@@ -444,7 +551,8 @@ function createWindow() {
     backgroundColor: '#070512',
     icon: path.join(__dirname, 'assets', 'purple-dragon-foundation-mark.png'),
     frame: false,
-    show: true,
+    show: !hidden,
+    paintWhenInitiallyHidden: !hidden, // Lets the page see that it starts hidden.
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -467,6 +575,7 @@ function createWindow() {
   });
   // v1.4.0 Stable: keep first paint independent from hardware/security/process/release-readiness/cloud-AI queries.
   mainWindow.once('ready-to-show', () => {
+    if (hidden) return;
     if (!mainWindow?.isDestroyed() && !mainWindow.isVisible()) mainWindow.show();
     if (savedWindow.maximized && !mainWindow.isMaximized()) mainWindow.maximize();
   });
@@ -477,7 +586,14 @@ function createWindow() {
   mainWindow.on('resize', queueWindowStateSave);
   mainWindow.on('maximize', queueWindowStateSave);
   mainWindow.on('unmaximize', queueWindowStateSave);
-  mainWindow.on('close', () => { saveWindowStateNow(); finishSessionState(); });
+  mainWindow.on('close', event => {
+    saveWindowStateNow();
+    const decision = background.closeDecision({ closeAction:getBackgroundPreferences().closeAction, quitting, trayReady:Boolean(tray) });
+    if (decision === 'close') { finishSessionState(); return; }
+    event.preventDefault();
+    if (decision === 'hide') mainWindow.hide(); else askCloseAction();
+  });
+  mainWindow.on('session-end', () => { saveWindowStateNow(); finishSessionState(); });
   mainWindow.on('unresponsive', () => { rendererUnresponsiveCount += 1; writeDiagnostic('renderer unresponsive', `count=${rendererUnresponsiveCount}`); });
   mainWindow.on('responsive', () => addActivity('Renderer recovered', 'The PowerTools interface became responsive again'));
   mainWindow.webContents.on('did-fail-load', (_event, code, description, validatedURL, isMainFrame) => {
@@ -637,7 +753,7 @@ function loadStaticCacheFromDisk() {
     const file = staticCachePath();
     if (!file || !fs.existsSync(file)) return;
     const payload = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!payload || typeof payload !== 'object' || !payload.data) return;
+    if (!identity.isComplete(payload?.data)) return;
     cachedStaticInfo = payload.data;
     // Treat persisted hardware identity as warm immediately; a delayed refresh will verify it.
     cachedStaticAt = Date.now();
@@ -957,164 +1073,20 @@ async function getStaticInfo(force = false) {
   };
 
   if (process.platform === 'win32') {
-    // One PowerShell process gathers static identity. Defender/firewall are intentionally
-    // excluded and lazy-loaded by getSecurityInfo() so they cannot hold up startup.
-    const script = `
-$ErrorActionPreference='SilentlyContinue'
-$gpus = @(Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM,DriverVersion,VideoProcessor)
-$gpu = $gpus | Sort-Object AdapterRAM -Descending | Select-Object -First 1
-$os = Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber,OSArchitecture,LastBootUpTime,InstallDate
-$cpu = Get-CimInstance Win32_Processor | Select-Object -First 1 Name,Manufacturer,MaxClockSpeed,NumberOfCores,NumberOfLogicalProcessors
-$cs = Get-CimInstance Win32_ComputerSystem | Select-Object Manufacturer,Model,SystemType,HypervisorPresent
-$board = Get-CimInstance Win32_BaseBoard | Select-Object -First 1 Manufacturer,Product,Version
-$bios = Get-CimInstance Win32_BIOS | Select-Object -First 1 Manufacturer,SMBIOSBIOSVersion,ReleaseDate
-if ($os.LastBootUpTime) { $os.LastBootUpTime = ([datetime]$os.LastBootUpTime).ToString('o') }
-if ($os.InstallDate) { $os.InstallDate = ([datetime]$os.InstallDate).ToString('o') }
-if ($bios.ReleaseDate) { $bios.ReleaseDate = ([datetime]$bios.ReleaseDate).ToString('o') }
-$ram = @(Get-CimInstance Win32_PhysicalMemory | Select-Object Manufacturer,PartNumber,Capacity,Speed,ConfiguredClockSpeed,DeviceLocator)
-$cv = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'
-
-# Boot mode: use the native GetFirmwareType API first; no elevation is required.
-$bootMode = 'Unknown'
-try {
-  if (-not ('PurpleDragon.NativeFirmware' -as [type])) {
-    Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-namespace PurpleDragon {
-  public static class NativeFirmware {
-    [DllImport("kernel32.dll", SetLastError=true)]
-    public static extern bool GetFirmwareType(out uint firmwareType);
-  }
-}
-'@ -ErrorAction Stop
-  }
-  [uint32]$firmwareType = 0
-  if ([PurpleDragon.NativeFirmware]::GetFirmwareType([ref]$firmwareType)) {
-    if ($firmwareType -eq 2) { $bootMode = 'UEFI' }
-    elseif ($firmwareType -eq 1) { $bootMode = 'Legacy BIOS' }
-  }
-} catch {}
-if ($bootMode -eq 'Unknown') {
-  try {
-    $bcd = (& "$env:SystemRoot\\System32\\bcdedit.exe" /enum '{current}' 2>$null | Out-String)
-    if ($bcd -match 'winload\\.efi') { $bootMode = 'UEFI' }
-    elseif ($bcd -match 'winload\\.exe') { $bootMode = 'Legacy BIOS' }
-  } catch {}
-}
-
-# Secure Boot: registry state is readable on normal Windows sessions and avoids
-# Confirm-SecureBootUEFI permission errors. Confirm-SecureBootUEFI remains fallback.
-$secureBoot = $null
-$secureBootSource = $null
-try {
-  $sb = Get-ItemPropertyValue -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State' -Name UEFISecureBootEnabled -ErrorAction Stop
-  if ($null -ne $sb) {
-    $secureBoot = ([int]$sb -eq 1)
-    $secureBootSource = 'Windows SecureBoot registry'
-  }
-} catch {}
-if ($null -eq $secureBoot -and $bootMode -eq 'UEFI') {
-  try {
-    $secureBoot = [bool](Confirm-SecureBootUEFI -ErrorAction Stop)
-    $secureBootSource = 'Confirm-SecureBootUEFI'
-  } catch {}
-}
-if ($null -eq $secureBoot -and $bootMode -eq 'Legacy BIOS') {
-  $secureBoot = $false
-  $secureBootSource = 'Legacy BIOS mode'
-}
-
-# TPM: query both the TPM cmdlet and the correct MicrosoftTpm CIM namespace.
-$tpm = $null
-$tpmInfo = $null
-$tpmSource = $null
-try {
-  $tpm = Get-Tpm -ErrorAction Stop | Select-Object TpmPresent,TpmReady,TpmEnabled,TpmActivated,ManufacturerIdTxt,ManufacturerVersion,AutoProvisioning
-  if ($tpm) { $tpmSource = 'Get-Tpm' }
-} catch {}
-try {
-  $tpmInfo = Get-CimInstance -Namespace 'root\\cimv2\\Security\\MicrosoftTpm' -ClassName Win32_Tpm -ErrorAction Stop |
-    Select-Object ManufacturerIdTxt,ManufacturerVersion,SpecVersion,IsEnabled_InitialValue,IsActivated_InitialValue,IsOwned_InitialValue
-  if ($tpmInfo -and -not $tpmSource) { $tpmSource = 'Win32_Tpm' }
-} catch {}
-
-# PnP fallback can still establish TPM presence if the TPM provider/cmdlet is restricted.
-if ($null -eq $tpm) {
-  try {
-    $pnpTpm = Get-CimInstance Win32_PnPEntity -ErrorAction Stop |
-      Where-Object { $_.Name -match 'Trusted Platform Module|TPM 2\\.0' } |
-      Select-Object -First 1
-    if ($pnpTpm) {
-      $tpm = [PSCustomObject]@{ TpmPresent=$true; TpmReady=$null; TpmEnabled=$null; TpmActivated=$null; ManufacturerIdTxt=$null; ManufacturerVersion=$null; AutoProvisioning=$null }
-      $tpmSource = 'Windows PnP security device'
-      if ($null -eq $tpmInfo -and $pnpTpm.Name -match '2\\.0') {
-        $tpmInfo = [PSCustomObject]@{ ManufacturerIdTxt=$null; ManufacturerVersion=$null; SpecVersion='2.0'; IsEnabled_InitialValue=$null; IsActivated_InitialValue=$null; IsOwned_InitialValue=$null }
-      }
-    }
-  } catch {}
-}
-
-# Last-resort TPM presence/readiness fallback from the built-in tpmtool output.
-if (($null -eq $tpm -or $null -eq $tpm.TpmReady) -and (Test-Path "$env:SystemRoot\\System32\\tpmtool.exe")) {
-  try {
-    $text = (& "$env:SystemRoot\\System32\\tpmtool.exe" getdeviceinformation 2>$null | Out-String)
-    if ($text) {
-      $present = $null; $ready = $null; $version = $null
-      if ($text -match '(?im)TPM Present\\s*:\\s*(True|False)') { $present = [bool]::Parse($matches[1]) }
-      if ($text -match '(?im)(?:TPM Ready|Is Initialized|Ready For Storage)\\s*:\\s*(True|False)') { $ready = [bool]::Parse($matches[1]) }
-      if ($text -match '(?im)TPM Version\\s*:\\s*([^\\r\\n]+)') { $version = $matches[1].Trim() }
-      if ($null -ne $present -or $null -ne $ready) {
-        $knownPresent = if ($null -ne $tpm -and $null -ne $tpm.TpmPresent) { $tpm.TpmPresent } else { $present }
-        $knownReady = if ($null -ne $tpm -and $null -ne $tpm.TpmReady) { $tpm.TpmReady } else { $ready }
-        $tpm = [PSCustomObject]@{ TpmPresent=$knownPresent; TpmReady=$knownReady; TpmEnabled=$null; TpmActivated=$null; ManufacturerIdTxt=$null; ManufacturerVersion=$null; AutoProvisioning=$null }
-        if (-not $tpmSource) { $tpmSource = 'tpmtool' }
-      }
-      if ($version -and $null -eq $tpmInfo) {
-        $tpmInfo = [PSCustomObject]@{ ManufacturerIdTxt=$null; ManufacturerVersion=$null; SpecVersion=$version; IsEnabled_InitialValue=$null; IsActivated_InitialValue=$null; IsOwned_InitialValue=$null }
-      }
-    }
-  } catch {}
-}
-
-[PSCustomObject]@{
-  gpu=$gpu;gpus=$gpus;os=$os;cpu=$cpu;system=$cs;board=$board;bios=$bios;ram=$ram;
-  currentVersion=[PSCustomObject]@{DisplayVersion=$cv.DisplayVersion;EditionID=$cv.EditionID;ProductName=$cv.ProductName;CurrentBuildNumber=$cv.CurrentBuildNumber;UBR=$cv.UBR};
-  secureBoot=$secureBoot;secureBootSource=$secureBootSource;bootMode=$bootMode;tpm=$tpm;tpmInfo=$tpmInfo;tpmSource=$tpmSource
-} | ConvertTo-Json -Depth 7 -Compress
-`;
-    const extra = await runPowerShell(script, 7000);
-    if (extra && typeof extra === 'object') {
-      base.gpu = extra.gpu || null;
-      base.gpus = Array.isArray(extra.gpus) ? extra.gpus : (extra.gpus ? [extra.gpus] : []);
-      base.osCaption = extra.os?.Caption || extra.currentVersion?.ProductName || base.osCaption;
-      base.osVersion = extra.os?.Version || base.osVersion;
-      base.osBuildNumber = extra.os?.BuildNumber || extra.currentVersion?.CurrentBuildNumber || null;
-      base.osDisplayVersion = extra.currentVersion?.DisplayVersion || null;
-      base.osEdition = extra.currentVersion?.EditionID || null;
-      if (base.osBuildNumber && extra.currentVersion?.UBR !== undefined && extra.currentVersion?.UBR !== null) {
-        base.osBuildNumber = `${base.osBuildNumber}.${extra.currentVersion.UBR}`;
-      }
-      base.lastBootUpTime = extra.os?.LastBootUpTime || null;
-      base.installDate = extra.os?.InstallDate || null;
-      base.system = extra.system || null;
-      base.cpuPhysicalCores = extra.cpu?.NumberOfCores ?? null;
-      base.cpuMaxClockMHz = extra.cpu?.MaxClockSpeed ?? null;
-      base.motherboard = extra.board || null;
-      base.bios = extra.bios || null;
-      base.memoryModules = Array.isArray(extra.ram) ? extra.ram : (extra.ram ? [extra.ram] : []);
-      base.bootMode = extra.bootMode || null;
-      base.secureBoot = typeof extra.secureBoot === 'boolean' ? extra.secureBoot : null;
-      base.secureBootSource = extra.secureBootSource || null;
-      base.tpm = extra.tpm || null;
-      base.tpmInfo = extra.tpmInfo || null;
-      base.tpmSource = extra.tpmSource || null;
-    }
+    // Defender/firewall are intentionally lazy-loaded by getSecurityInfo() so they cannot hold up startup.
+    const [hardware, firmware, tpm] = await Promise.all([
+      runPowerShell(identity.HARDWARE_SCRIPT, 20000),
+      runPowerShell(identity.FIRMWARE_SCRIPT, 15000),
+      runPowerShell(identity.ELEVATION_SCRIPT + identity.TPM_SCRIPT, 15000)
+    ]);
+    identity.buildStaticInfo(base, { hardware, firmware, tpm }, cachedStaticInfo);
   }
 
   cachedStaticInfo = base;
-  cachedStaticAt = Date.now();
-  saveStaticCacheToDisk(base);
+  // A failed read is shown but not kept, so the next request tries again.
+  const complete = process.platform !== 'win32' || identity.isComplete(base);
+  cachedStaticAt = complete ? Date.now() : 0;
+  if (complete) saveStaticCacheToDisk(base);
   return base;
 }
 
@@ -1156,7 +1128,7 @@ $ErrorActionPreference='SilentlyContinue'
 $profiles = @()
 $source = $null
 try {
-  $profiles = @(Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name,Enabled,DefaultInboundAction,DefaultOutboundAction)
+  ${FIREWALL_PROFILES_SCRIPT}
   if ($profiles.Count -gt 0) { $source = 'Get-NetFirewallProfile' }
 } catch {}
 if ($profiles.Count -eq 0) {
@@ -1230,12 +1202,7 @@ $smart = [PSCustomObject]@{
 }
 
 try {
-  $rebootPending = (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending') -or
-                   (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired')
-  try {
-    $pfro = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager' -Name PendingFileRenameOperations -ErrorAction Stop).PendingFileRenameOperations
-    if ($pfro) { $rebootPending = $true }
-  } catch {}
+  ${REBOOT_PENDING_SCRIPT}
 } catch {}
 
 [PSCustomObject]@{
@@ -1246,11 +1213,15 @@ try {
 `;
 
   const bitLockerScript = `
-$ErrorActionPreference='SilentlyContinue'
+${identity.ELEVATION_SCRIPT}
 $result = $null
 $supported = $null
 $source = $null
-try {
+if (-not $isElevated) {
+  $supported = $true
+  ${identity.BITLOCKER_STANDARD_USER_SCRIPT}
+}
+if ($isElevated) { try {
   if (Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue) {
     $supported = $true
     $bl = Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop | Select-Object -First 1
@@ -1267,9 +1238,9 @@ try {
       $source = 'Get-BitLockerVolume'
     }
   }
-} catch {}
+} catch {} }
 
-if ($null -eq $result) {
+if ($isElevated -and $null -eq $result) {
   try {
     $manageBde = "$env:SystemRoot\\System32\\manage-bde.exe"
     if (Test-Path $manageBde) {
@@ -1279,7 +1250,7 @@ if ($null -eq $result) {
         $conversion = $null; $percent = $null; $protection = $null; $method = $null; $lock = $null
         if ($text -match '(?im)^\\s*Conversion Status:\\s*(.+?)\\s*$') { $conversion = $matches[1].Trim() }
         if ($text -match '(?im)^\\s*Percentage Encrypted:\\s*([0-9.]+)%') { $percent = [double]$matches[1] }
-        if ($text -match '(?im)^\\s*Protection Status:\\s*(.+?)\\s*$') { $protection = $matches[1].Trim() }
+        if ($text -match '(?im)^\\s*Protection Status:\\s*(.+?)\\s*$') { $protection = $matches[1].Trim() -replace '^Protection\\s+','' }
         if ($text -match '(?im)^\\s*Encryption Method:\\s*(.+?)\\s*$') { $method = $matches[1].Trim() }
         if ($text -match '(?im)^\\s*Lock Status:\\s*(.+?)\\s*$') { $lock = $matches[1].Trim() }
         $result = [PSCustomObject]@{
@@ -1338,8 +1309,8 @@ $items | ConvertTo-Json -Depth 5 -Compress
       runPowerShell(firewallScript, 4500),
       runPowerShell(antivirusScript, 4500),
       runPowerShell(platformScript, 3000),
-      runPowerShell(bitLockerScript, 5000),
-      runPowerShell(hotfixScript, 4500),
+      runPowerShell(bitLockerScript, 12000),
+      runPowerShell(hotfixScript, 12000),
       runPowerShell(eventsScript, 3500)
     ]);
 
@@ -2616,8 +2587,7 @@ async function executeAutomationAction(rule, triggerDetail, origin = 'engine') {
     } else if (action.type === 'navigate') {
       if (!AUTOMATION_VIEWS.has(action.view)) result = { ok: false, error: 'PowerTools page is not allowlisted.' };
       else {
-        if (mainWindow?.isMinimized()) mainWindow.restore();
-        mainWindow?.show();
+        showMainWindow();
         mainWindow?.webContents?.send('automation:navigate', action.view);
         result.detail = `Opened ${action.view}`;
       }
@@ -4256,9 +4226,7 @@ $sshClient=Read-Capability 'OpenSSH.Client~~~~0.0.1.0'
 $sshServer=Read-Capability 'OpenSSH.Server~~~~0.0.1.0'
 $wslFunctional=$false
 if(Test-Path "$env:WINDIR\\System32\\wsl.exe") { try { & "$env:WINDIR\\System32\\wsl.exe" --status *> $null; $wslFunctional=($LASTEXITCODE -eq 0) } catch {} }
-$pendingRename=$null
-try { $pendingRename=(Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager' -Name PendingFileRenameOperations -ErrorAction Stop).PendingFileRenameOperations } catch {}
-$rebootPending=[bool]((Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending') -or (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired') -or $pendingRename)
+${REBOOT_PENDING_SCRIPT}
 $result=[PSCustomObject]@{
   IsAdmin=[bool]$isAdmin
   OS=[PSCustomObject]@{ ProductName=[string]$cv.ProductName; EditionID=[string]$cv.EditionID; DisplayVersion=[string]$cv.DisplayVersion; Build=[string]$cv.CurrentBuildNumber; UBR=$cv.UBR }
@@ -4603,6 +4571,11 @@ ipcMain.handle('activity:add', (_, title, detail) => {
   addActivity(String(title || 'Activity'), String(detail || ''));
   return activityLog;
 });
+ipcMain.handle('activity:clear', event => {
+  if (event.sender !== mainWindow?.webContents) return { ok: false, error: 'Untrusted window' };
+  activityLog = [];
+  return { ok: true };
+});
 
 ipcMain.handle('report:export', async () => {
   const [live, info, security, profiles, startupItems, storageInventory] = await Promise.all([getLiveMetrics(), getStaticInfo(true), getSecurityInfo(true), getPerformanceProfiles(), getStartupItems(true), getStorageInventory(true)]);
@@ -4729,26 +4702,31 @@ const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+  // Matches the installed shortcut's identity, which Windows needs to show notifications.
+  if (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR) app.setAppUserModelId('com.kyleaustin85.purpledragonpowertools');
+  app.on('second-instance', (_event, argv) => {
+    if (!mainWindow || mainWindow.isDestroyed() || background.startsHidden(argv)) return;
+    showMainWindow();
     addActivity('Existing instance focused', 'A second PowerTools launch was redirected to this window');
   });
   app.whenReady().then(() => {
     beginSessionState();
     updateReleaseCenter.noteLaunchRecovery();
     loadStaticCacheFromDisk();
-    createWindow();
+    createTray();
+    createWindow(Boolean(tray) && background.startsHidden(process.argv));
     setTimeout(() => initializeAutomationEngine().catch(error => writeDiagnostic('automation init', error)), 4200);
     setTimeout(() => {
       if (!updateReleaseCenter.shouldCheckOnStartup()) return;
       updateReleaseCenter.checkForUpdates({force:false}).catch(error => writeDiagnostic('startup update check', error));
     }, 8000);
+    setInterval(() => {
+      if (!updateReleaseCenter.shouldCheckRecurring()) return;
+      updateReleaseCenter.checkForUpdates({force:false}).catch(error => writeDiagnostic('scheduled update check', error));
+    }, 30 * 60 * 1000);
   }).catch(error => writeDiagnostic('app.whenReady', error));
 }
-app.on('before-quit', () => { finishSessionState(); if (automationEngineTimer) { clearInterval(automationEngineTimer); automationEngineTimer = null; } });
+app.on('before-quit', () => { quitting = true; finishSessionState(); if (automationEngineTimer) { clearInterval(automationEngineTimer); automationEngineTimer = null; } });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

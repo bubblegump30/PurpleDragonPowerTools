@@ -53,7 +53,7 @@ The returned hash must match the corresponding line in `SHA256SUMS.txt`.
 
 This release candidate may be unsigned. Windows Defender SmartScreen can therefore show an unknown-publisher/reputation warning even when the checksum is correct.
 
-Do not disable Windows security features to install PowerTools. See [CODE_SIGNING.md](CODE_SIGNING.md).
+Do not disable Windows security features to install PowerTools. See [CODE_SIGNING.md](../../CODE_SIGNING.md).
 
 ## Known release gates
 

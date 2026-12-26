@@ -1,6 +1,6 @@
 {
   "name": "purple-dragon-powertools",
-  "version": "2.5.2",
+  "version": "2.6.0",
   "description": "Purple Dragon PowerTools - Windows system utility and AI command center by Purple Dragon Foundation Ltd.",
   "main": "src/main.js",
   "author": "Purple Dragon Foundation Ltd",
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
-    "verify:syntax": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node --check src/update-release.js && node --check src/update-verification.js && node --check src/update-transaction.js && node --check src/navigation.js && node --check src/workspace.js && node --check src/status-notifications.js",
+    "verify:syntax": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node --check src/update-release.js && node --check src/update-verification.js && node --check src/update-transaction.js && node --check src/navigation.js && node --check src/workspace.js && node --check src/status-notifications.js && node --check src/background-mode.js && node --check src/security-status.js && node --check src/system-identity.js",
     "dist:win": "electron-builder --win nsis portable",
     "pack:win": "electron-builder --win dir",
     "test:update-verification": "node scripts/test-update-verification.js",
@@ -18,16 +18,23 @@
     "test:dialog-focus": "node scripts/test-dialog-focus.js",
     "test:navigation": "node scripts/test-navigation.js",
     "test:workspace": "node scripts/test-workspace.js",
-    "test:status": "node scripts/test-status-notifications.js"
+    "test:status": "node scripts/test-status-notifications.js",
+    "test:background": "node scripts/test-background-mode.js",
+    "test:security-status": "node scripts/test-security-status.js",
+    "test:system-identity": "node scripts/test-system-identity.js"
   },
   "devDependencies": {
-    "electron": "44.2.0",
+    "electron": "44.13.3",
     "electron-builder": "26.15.3"
   },
   "build": {
     "appId": "com.kyleaustin85.purpledragonpowertools",
     "productName": "Purple Dragon PowerTools",
     "asar": true,
+    "electronLanguages": [
+      "en-US",
+      "en-GB"
+    ],
     "files": [
       "src/**/*",
       "!src/vendor/sensor-bridge/**/*",
@@ -61,6 +68,7 @@
     ],
     "copyright": "Copyright \u00a9 2026 Purple Dragon Foundation Ltd",
     "portable": {
+      "useZip": true,
       "artifactName": "Purple-Dragon-PowerTools-Portable-${version}-${arch}.${ext}"
     }
   },

@@ -8,7 +8,7 @@
   modelProviderFilter:['all','openai','codex','claude','gemini','ollama','lmstudio','custom'],
   featureLabCategory:['all','virtualization','developer','performance','security','windows'],featureLabStateFilter:['all','enabled','disabled','supported','unsupported','unknown'],
   journalCategory:['all','Windows Feature Lab','Performance','Automation','GitHub','Storage','Network','Process & Apps'],journalStateFilter:['all','undoable','undone','audit'],
-  processSort:['default','name','cpu','memory'],appSort:['default','name','publisher']
+  processSort:['default','name','cpu','memory','io','pid'],appSort:['default','name','publisher']
  };
  function normalize(input){const filters={};for(const [id,options] of Object.entries(fields)){const value=input?.filters?.[id];if(typeof value==='string'&&(!options||options.includes(value)))filters[id]=options?value:value.slice(0,200);}return {view:views.includes(input?.view)?input.view:'dashboard',filters};}
  function load(storage){try{return normalize(JSON.parse(storage.getItem(key)||'{}'));}catch{return normalize({});}}
@@ -28,6 +28,7 @@
   const y=Math.round(Math.min(a.y+a.height-h,Math.max(a.y,positioned&&overlap(best)>0?saved.y:a.y+(a.height-h)/2)));
   return {x,y,width:w,height:h,minWidth,minHeight,maximized:saved?.maximized===true};
  }
- function sorted(items,mode,type){const copy=items.slice();if(mode==='default')return copy;const name=(a,b)=>String(a.name||a.displayName||'').localeCompare(String(b.name||b.displayName||''));if(type==='process'&&['cpu','memory'].includes(mode)){const field=mode==='cpu'?'cpuPercent':'memoryBytes';return copy.sort((a,b)=>(Number(b[field])||0)-(Number(a[field])||0)||name(a,b));}if(mode==='publisher')return copy.sort((a,b)=>String(a.publisher||'').localeCompare(String(b.publisher||''))||name(a,b));return copy.sort(name);}
- return {key,views,fields,normalize,load,save,fitWindow,sorted};
+ function sorted(items,mode,type){const copy=items.slice();if(mode==='default')return copy;const name=(a,b)=>String(a.name||a.displayName||'').localeCompare(String(b.name||b.displayName||''));if(type==='process'&&mode==='pid')return copy.sort((a,b)=>(Number(a.pid)||0)-(Number(b.pid)||0));if(type==='process'&&mode==='io'){const io=p=>(Number(p.ioReadBps)||0)+(Number(p.ioWriteBps)||0);return copy.sort((a,b)=>io(b)-io(a)||name(a,b));}if(type==='process'&&['cpu','memory'].includes(mode)){const field=mode==='cpu'?'cpuPercent':'memoryBytes';return copy.sort((a,b)=>(Number(b[field])||0)-(Number(a[field])||0)||name(a,b));}if(mode==='publisher')return copy.sort((a,b)=>String(a.publisher||'').localeCompare(String(b.publisher||''))||name(a,b));return copy.sort(name);}
+ function nextSort(current,column){return current===column?'default':column;}
+ return {nextSort,key,views,fields,normalize,load,save,fitWindow,sorted};
 });

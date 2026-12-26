@@ -1409,3 +1409,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
 .toast { position:relative; padding-right:38px; pointer-events:auto; }
 .toast-dismiss { position:absolute; top:8px; right:7px; width:26px; height:26px; border:0; border-radius:7px; background:var(--bg2); color:var(--text); cursor:pointer; }
 @media(max-width:820px) { .read-status-row { align-items:flex-start; flex-wrap:wrap; } }
+
+/* v2.6.0 Always Ready */
+.process-head button { padding:0; border:0; background:none; color:inherit; font:inherit; letter-spacing:inherit; text-align:left; cursor:pointer; }
+.process-head button:hover, .process-head button.active { color:var(--text); }
+.process-head button.active::after { content:' ▾'; }
+.process-head button[data-process-sort="name"].active::after, .process-head button[data-process-sort="pid"].active::after { content:' ▴'; }
+.process-row.ended { opacity:.5; }

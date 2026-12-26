@@ -105,7 +105,7 @@
   let previewAutomationMaster = true;
 
   const fallbackApi = {
-    async getAppInfo(){ return {name:'Purple Dragon PowerTools',version:'2.5.2',edition:'Development Release',creator:'Purple Dragon Foundation Ltd',company:'Purple Dragon Foundation Ltd',tagline:'Software Development · Innovation · Solutions',arch:'x64',platform:'browser',electronVersion:null,nodeVersion:null}; },
+    async getAppInfo(){ return {name:'Purple Dragon PowerTools',version:'2.6.0',edition:'Development Release',creator:'Purple Dragon Foundation Ltd',company:'Purple Dragon Foundation Ltd',tagline:'Software Development · Innovation · Solutions',arch:'x64',platform:'browser',electronVersion:null,nodeVersion:null}; },
     async getLiveMetrics() {
       const t = Date.now() / 1000;
       const cpu = Math.round(36 + Math.sin(t * .8) * 13 + Math.sin(t * .19) * 8);
@@ -188,7 +188,7 @@
     async modelChat(payload){const cloud=['openai','codex','claude','gemini'].includes(payload?.provider);const requested=payload?.systemAware?.enabled===true&&payload?.systemAware?.mode!=='off';const attached=requested&&(!cloud||payload?.systemAware?.allowCloud===true);return {ok:true,text:`Browser preview response from ${payload?.model||'local model'}${attached?' with System-Aware context':''}: ${String(payload?.prompt||'').slice(0,180)}`,provider:payload?.provider||'preview',model:payload?.model||'preview',scope:cloud?'cloud':'local',latencyMs:120,systemContext:{attached,requested,mode:payload?.systemAware?.mode||'smart',sections:attached?['system','performance','hardware']:[],generatedAt:attached?new Date().toISOString():null,reason:attached?'Preview redacted context attached.':cloud&&requested?'Cloud privacy guard blocked context.':'System-Aware AI disabled.'}};},
     async routeModel(payload){const center=await this.getModelCenter(false,payload?.customEndpoint||'');const prompt=String(payload?.prompt||'').toLowerCase();const profile=String(payload?.profile||'automatic');let models=center.models.slice();if(profile==='local-only'||payload?.allowCloud===false)models=models.filter(m=>m.scope!=='cloud');if(!models.length)return {ok:false,error:'No models available in preview.'};const coding=/code|script|javascript|python|powershell|debug/.test(prompt);const picked=(coding?models.find(m=>/qwen|coder|code/i.test(m.id||m.name)):null)||models[0];return {ok:true,profile,profileLabel:{automatic:'Automatic','best-quality':'Best Quality',fastest:'Fastest',cheapest:'Cheapest','local-only':'Local Only','privacy-first':'Privacy First'}[profile]||'Automatic',task:{id:coding?'coding':'general',label:coding?'Coding / Development':'General Assistant',confidence:coding?'medium':'normal'},selected:{...picked},confidence:coding?88:74,reason:[coding?'Coding terms detected.':'General task detected.','Local preview model available.','Runs through a local provider.'],alternatives:models.filter(m=>m.key!==picked.key).slice(0,3).map(m=>({model:{...m},score:50,reasons:['Available local alternative']})),considered:models.length,routedAt:new Date().toISOString()};},
     async getAISystemContext(payload={}){const mode=payload?.mode==='full'?'full':'smart';const generatedAt=new Date().toISOString();const sections=['system','performance','hardware'];if(mode==='full')sections.push('security','storage','processes','network','reliability','featureLab');return {ok:true,generatedAt,mode,sections,sectionLabels:sections.map(x=>x.toUpperCase()),sources:['preview live metrics','preview hardware identity'],unavailable:[],privacy:{level:'redacted-safe',omitted:['hostname','username','IP/MAC','paths','API keys']},text:`PURPLE DRAGON SYSTEM CONTEXT — BROWSER PREVIEW\nGenerated: ${generatedAt}\nMode: ${mode}\n\n[SYSTEM]\nOS: Windows 11 Preview build 26100 (x64)\nSecure Boot enabled; TPM ready\n\n[LIVE PERFORMANCE]\nCPU load ${live.cpu||36}%; Memory ${live.memory||58}%; CPU temperature ${live.cpuTemperatureC||58} C\nGPU ${live.gpu?.name||'Preview GPU'}; load ${live.gpu?.load||42}%; temperature ${live.gpu?.temperatureC||64} C\n\n[HARDWARE]\nCPU: Preview Processor; RAM 32 GB; GPU Preview GPU\n\nPrivacy: hostname, username, IP/MAC addresses, paths and API keys omitted.`};},
-    async getUpdateReleaseState(){return {ok:true,repository:'bubblegump30/PurpleDragonPowerTools',currentVersion:'2.5.2',channel:'stable',checkPolicy:'daily',updateAvailable:false,latestVersion:'2.1.0',latestReleaseUrl:'https://github.com/bubblegump30/PurpleDragonPowerTools/releases/tag/v2.1.0',latestPublishedAt:new Date(Date.now()-86400000).toISOString(),lastCheckAt:new Date().toISOString(),build:{packaged:false,type:'Browser preview build',platform:'win32',arch:'x64'},trust:{manifestAvailable:false,checksumAvailable:true,signatureAvailable:false},settings:{channel:'stable',checkPolicy:'daily',autoDownload:false,autoInstall:false,verifySha256:true,requireReleaseSignature:true,keepRollbackPackage:true,showNotifications:true},releases:[{tag:'v2.1.0',version:'2.1.0',name:'Purple Dragon PowerTools v2.1.0',publishedAt:new Date(Date.now()-86400000).toISOString(),url:'https://github.com/bubblegump30/PurpleDragonPowerTools/releases/tag/v2.1.0',prerelease:false,trust:{manifestAvailable:false,checksumAvailable:true,signatureAvailable:false}}]};},
+    async getUpdateReleaseState(){return {ok:true,repository:'bubblegump30/PurpleDragonPowerTools',currentVersion:'2.6.0',channel:'stable',checkPolicy:'daily',updateAvailable:false,latestVersion:'2.1.0',latestReleaseUrl:'https://github.com/bubblegump30/PurpleDragonPowerTools/releases/tag/v2.1.0',latestPublishedAt:new Date(Date.now()-86400000).toISOString(),lastCheckAt:new Date().toISOString(),build:{packaged:false,type:'Browser preview build',platform:'win32',arch:'x64'},trust:{manifestAvailable:false,checksumAvailable:true,signatureAvailable:false},settings:{channel:'stable',checkPolicy:'daily',autoDownload:false,autoInstall:false,verifySha256:true,requireReleaseSignature:true,keepRollbackPackage:true,showNotifications:true},releases:[{tag:'v2.1.0',version:'2.1.0',name:'Purple Dragon PowerTools v2.1.0',publishedAt:new Date(Date.now()-86400000).toISOString(),url:'https://github.com/bubblegump30/PurpleDragonPowerTools/releases/tag/v2.1.0',prerelease:false,trust:{manifestAvailable:false,checksumAvailable:true,signatureAvailable:false}}]};},
     async checkForAppUpdates(){return this.getUpdateReleaseState();},
     async saveUpdateReleaseSettings(payload={}){const st=await this.getUpdateReleaseState();st.settings={...st.settings,...payload};st.channel=st.settings.channel;st.checkPolicy=st.settings.checkPolicy;return {ok:true,settings:st.settings,state:st};},
     async stageAndVerifyUpdate(packageKind='installer'){return {ok:true,verified:true,installUnlocked:false,installImplemented:false,isUpdate:false,version:'2.1.0',tag:'v2.1.0',package:{kind:packageKind,name:packageKind==='portable'?'Purple-Dragon-PowerTools-Portable-2.1.0-x64.exe':'Purple-Dragon-PowerTools-Setup-2.1.0-x64.exe',sizeBytes:119013977,sha256:'b9e07edb74e781890f32dff3150b09a3e1067487c7a3b0217c37a70a75e99679'},sha256:{required:true,verified:true,expected:'b9e07edb74e781890f32dff3150b09a3e1067487c7a3b0217c37a70a75e99679',sources:[{source:'SHA256SUMS',sha256:'b9e07edb74e781890f32dff3150b09a3e1067487c7a3b0217c37a70a75e99679'}]},tagSignature:{checked:true,verified:true,reason:'valid',verifiedAt:new Date().toISOString()},manifest:{available:false,valid:null,errors:[],asset:null},manifestSignature:{available:false,verified:false,reason:'No detached manifest signature asset published.'},metadata:{checksums:'SHA256SUMS.txt',manifest:null,signature:null},stage:{label:'update-staging/2.1.0',retained:true},checkedAt:new Date().toISOString(),safety:'Package is staged only. Installation and execution remain locked.'};},
@@ -213,8 +213,8 @@
     async getChangeJournal(){return {generatedAt:new Date().toISOString(),count:3,reversibleCount:2,undoneCount:0,entries:[{id:'preview-1',at:new Date().toISOString(),category:'Automation',title:'Automation rule created',summary:'CPU Guard',source:'Automation Engine',reversible:true,undone:false,restartRequired:false,risk:'Low'},{id:'preview-2',at:new Date(Date.now()-120000).toISOString(),category:'Performance',title:'Power profile changed',summary:'Balanced → Performance',source:'Performance Center',reversible:true,undone:false,restartRequired:false,risk:'Low'},{id:'preview-3',at:new Date(Date.now()-300000).toISOString(),category:'GitHub',title:'GitHub release published',summary:'example/repo · v2.1.0 · 2 assets',source:'GitHub Release Center',reversible:false,undone:false,restartRequired:false,risk:'Medium'}]};},
     async undoChangeJournalEntry(){return {ok:false,error:'Desktop-only undo in browser preview'};},
     async clearChangeJournal(){return {ok:false,error:'Desktop-only action'};},
-    async getReliabilityStatus(){return {version:'2.5.2',sessionId:'browser-preview',boot:{uiReadyMs:42,sessionUptimeMs:Date.now(),fastBoot:true},renderer:{state:'Preview',crashCount:0,unresponsiveCount:0,lastError:null},diagnostics:{exists:false,sizeBytes:0,path:'Browser preview'},cache:{staticPresent:true,inMemory:true,ageMs:0},providers:{nvidiaCached:true,windowsPerfCached:true,sensorBridgeRunning:false,automationInitialized:true},checks:[{id:'renderer',label:'Renderer process',ok:true,detail:'Browser preview renderer is active.'},{id:'userdata',label:'Local data directory',ok:true,detail:'Preview localStorage is available.'},{id:'sensor',label:'CPU sensor runtime',ok:false,optional:true,detail:'Desktop-only sensor bridge.'}]};},
-    async getStableReleaseStatus(){return {version:'2.5.2',channel:'Stable',ready:true,passed:8,total:9,warnings:0,informational:1,previousSession:{available:true,cleanShutdown:true,version:'2.0.3'},checks:[{id:'version',label:'Stable version',ok:true,detail:'Runtime version 2.5.2'},{id:'renderer',label:'Renderer bridge',ok:true,detail:'Preview renderer connected.'},{id:'runtime',label:'Core runtime files',ok:true,detail:'Preview runtime is complete.'},{id:'single',label:'Single-instance guard',ok:true,detail:'Desktop-only guard represented in preview.'},{id:'sensor',label:'CPU sensor runtime',ok:false,optional:true,detail:'Desktop-only optional sensor bridge.'}]};}, async copyStableReleaseSummary(){return {ok:false,error:'Desktop-only action'};},
+    async getReliabilityStatus(){return {version:'2.6.0',sessionId:'browser-preview',boot:{uiReadyMs:42,sessionUptimeMs:Date.now(),fastBoot:true},renderer:{state:'Preview',crashCount:0,unresponsiveCount:0,lastError:null},diagnostics:{exists:false,sizeBytes:0,path:'Browser preview'},cache:{staticPresent:true,inMemory:true,ageMs:0},providers:{nvidiaCached:true,windowsPerfCached:true,sensorBridgeRunning:false,automationInitialized:true},checks:[{id:'renderer',label:'Renderer process',ok:true,detail:'Browser preview renderer is active.'},{id:'userdata',label:'Local data directory',ok:true,detail:'Preview localStorage is available.'},{id:'sensor',label:'CPU sensor runtime',ok:false,optional:true,detail:'Desktop-only sensor bridge.'}]};},
+    async getStableReleaseStatus(){return {version:'2.6.0',channel:'Stable',ready:true,passed:8,total:9,warnings:0,informational:1,previousSession:{available:true,cleanShutdown:true,version:'2.0.3'},checks:[{id:'version',label:'Stable version',ok:true,detail:'Runtime version 2.6.0'},{id:'renderer',label:'Renderer bridge',ok:true,detail:'Preview renderer connected.'},{id:'runtime',label:'Core runtime files',ok:true,detail:'Preview runtime is complete.'},{id:'single',label:'Single-instance guard',ok:true,detail:'Desktop-only guard represented in preview.'},{id:'sensor',label:'CPU sensor runtime',ok:false,optional:true,detail:'Desktop-only optional sensor bridge.'}]};}, async copyStableReleaseSummary(){return {ok:false,error:'Desktop-only action'};},
     async rendererReady(){return this.getReliabilityStatus();}, async reportRendererError(){return {ok:true};}, async copyReliabilitySummary(){return {ok:false,error:'Desktop-only action'};}, async openReliabilityLogs(){return {ok:false,error:'Desktop-only action'};}, async clearReliabilityDiagnostics(){return {ok:false,error:'Desktop-only action'};}, async resetHardwareCache(){return {ok:false,error:'Desktop-only action'};},
     async getAutomationState(){return {masterEnabled:previewAutomationMaster,running:previewAutomationMaster&&previewAutomationRules.some(r=>r.enabled),tickMs:3000,ruleCount:previewAutomationRules.length,enabledCount:previewAutomationRules.filter(r=>r.enabled).length,lastTriggeredAt:previewAutomationHistory[0]?.at||null,nextScheduledAt:null,rules:previewAutomationRules,history:previewAutomationHistory};},
     async saveAutomationRule(rule){const now=new Date().toISOString();const copy=JSON.parse(JSON.stringify(rule||{}));if(copy.id){const i=previewAutomationRules.findIndex(r=>r.id===copy.id);if(i>=0)previewAutomationRules[i]={...previewAutomationRules[i],...copy,updatedAt:now};}else{copy.id=`preview-${Date.now()}`;copy.enabled=true;copy.createdAt=now;copy.updatedAt=now;copy.runCount=0;copy.lastTriggeredAt=null;previewAutomationRules.unshift(copy);}return {ok:true,state:await this.getAutomationState(),rule:copy};},
@@ -287,6 +287,7 @@
     async revealLargeFile() { return {ok:false}; },
     async listActivity() { return JSON.parse(localStorage.getItem('pt.activity') || '[]'); },
     async addActivity(title, detail) { const a = await this.listActivity(); a.unshift({id:Date.now(),title,detail,at:new Date().toISOString()}); localStorage.setItem('pt.activity',JSON.stringify(a.slice(0,40))); return a; },
+    async clearActivity() { localStorage.removeItem('pt.activity'); return {ok:true}; },
     async exportReport() { downloadBlob(JSON.stringify({generatedAt:new Date().toISOString(),system:staticInfo,metrics:live},null,2),'Purple-Dragon-System-Report.json','application/json'); return {ok:true,path:'browser download'}; },
     async openSystem() { return {ok:false}; },
     minimize() {}, maximize() {}, close() {}
@@ -666,7 +667,7 @@
     const uac = boolSecurity(sec.uac?.enabled, 'Enabled', 'Disabled'); securityState('#securityUac',uac.text,uac.state);
     const smartKnown = sec.smartScreen?.explorer != null || typeof sec.smartScreen?.appHostEnabled === 'boolean';
     const smartOff = String(sec.smartScreen?.explorer || '').toLowerCase()==='off' || sec.smartScreen?.appHostEnabled===false;
-    securityState('#securitySmartScreen', smartKnown ? (smartOff?'Review settings':String(sec.smartScreen?.explorer || 'Enabled')) : 'Unavailable', smartKnown ? (smartOff?'warn':'good') : 'neutral');
+    securityState('#securitySmartScreen', smartKnown ? (smartOff?(String(sec.smartScreen?.explorer||'').toLowerCase()==='off'?'Off':'Off for Store apps'):String(sec.smartScreen?.explorer || 'Enabled')) : 'Unavailable', smartKnown ? (smartOff?'warn':'good') : 'neutral');
 
     const fwRoot=$('#securityFirewallProfiles');
     if(fwRoot) fwRoot.innerHTML = fw.length ? fw.map(x=>`<div><span>${escapeHtml(x.Name || 'Profile')}</span><strong class="state-${x.Enabled===true?'good':'bad'}">${x.Enabled===true?'Enabled':'Disabled'}</strong></div>`).join('') : '<div class="empty">Firewall profile data unavailable.</div>';
@@ -988,11 +989,27 @@
 
   function startSampling() {
     clearInterval(sampleTimer);
+    if (document.hidden) return; // Resumed by handleVisibility.
     // Yield one paint before asking the main process for telemetry.
     setTimeout(refreshLive, 80);
     sampleTimer = setInterval(refreshLive, intervalMs);
   }
 
+
+  // Live readings are only for people looking at them. Automation runs in the main process and is unaffected.
+  let hiddenSince = document.hidden ? Date.now() : 0;
+  function handleVisibility() {
+    if (document.hidden) { hiddenSince = Date.now(); clearInterval(sampleTimer); return; }
+    const missed = hiddenSince ? Math.min(60, Math.floor((Date.now() - hiddenSince) / intervalMs)) : 0;
+    hiddenSince = 0;
+    // Show the time away as a gap so old readings are not drawn as recent.
+    for (const history of [cpuHistory, gpuHistory, ramHistory, healthHistory, cpuTempHistory, gpuTempHistory, networkRxHistory, networkTxHistory]) {
+      for (let i = 0; i < missed; i++) pushHistory(history, 0);
+    }
+    startSampling();
+    refreshActivity();
+    if ($('#view-apps')?.classList.contains('active') && !appCenterLoading) refreshProcesses(false);
+  }
 
   function processIoLabel(p) {
     const read = Number(p?.ioReadBps) || 0, write = Number(p?.ioWriteBps) || 0;
@@ -1009,19 +1026,56 @@
     return sorted.filter(p => String(p.name||'').toLowerCase().includes(q) || String(p.pid||'').includes(q) || String(p.path||'').toLowerCase().includes(q));
   }
 
+  function processCpuLabel(p) {
+    const cpu = Number(p.cpuPercent||0);
+    return p.sampleReady === false ? '…' : `${cpu.toFixed(cpu>=10?0:1)}%`;
+  }
+
+  const PROCESS_ROW_LIMIT = 220;
+  function processListInUse() {
+    const root = $('#processList');
+    return Boolean(root?.querySelector('.process-row') && (root.matches(':hover') || root.querySelector(':focus-visible')));
+  }
+  // While the list is in use, keep every row where it is and only refresh its numbers.
+  function updateProcessesInPlace() {
+    const byPid = new Map((processSnapshot?.processes || []).map(p => [Number(p.pid), p]));
+    for (const row of $$('#processList .process-row')) {
+      const p = byPid.get(Number(row.dataset.pid));
+      if (!p || String(p.name||'Unknown') !== row.dataset.name) {
+        row.classList.add('ended');
+        row.querySelector('.process-cpu').textContent = 'Ended';
+        row.querySelectorAll('button').forEach(button => { button.disabled = true; });
+        continue;
+      }
+      row.querySelector('.process-cpu').textContent = processCpuLabel(p);
+      row.querySelector('.process-memory').textContent = formatBytes(p.memoryBytes||0);
+      row.querySelector('.process-io').textContent = processIoLabel(p);
+    }
+  }
+
+  function renderProcessSort() {
+    const mode = $('#processSort')?.value || 'default';
+    $$('[data-process-sort]').forEach(button => {
+      const active = button.dataset.processSort === mode;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
+
   function renderProcesses() {
     const root = $('#processList'); if (!root) return;
+    renderProcessSort();
     const list = filteredProcesses();
     const summary = processSnapshot?.summary || {};
     setText('#processCount', processSnapshot ? String(summary.count ?? list.length) : '--');
     setText('#processMemory', processSnapshot ? formatBytes(summary.totalMemoryBytes || 0) : '--');
     setText('#processSummary', processSnapshot ? `${Number(summary.protectedCount||0)} protected · query ${Number(summary.queryMs||0)} ms` : 'Open Process & Apps to scan');
-    setText('#processManagerSubtitle', processSnapshot ? `${Number(summary.count||0)} running processes · refreshed ${new Date(processSnapshot.generatedAt).toLocaleTimeString()} · auto-refresh while visible` : 'Process telemetry loads only while this page is open.');
+    setText('#processManagerSubtitle', processSnapshot ? `${Number(summary.count||0)} running processes · refreshed ${new Date(processSnapshot.generatedAt).toLocaleTimeString()} · ${list.length > PROCESS_ROW_LIMIT ? `showing first ${PROCESS_ROW_LIMIT} of ${list.length}, use the filter to find the rest` : 'auto-refresh while visible'}` : 'Process telemetry loads only while this page is open.');
     if (!list.length) { root.innerHTML='<div class="empty">No processes match the current filter.</div>'; return; }
-    root.innerHTML = list.slice(0,220).map(p=>{
-      const cpu = Number(p.cpuPercent||0); const cpuLabel = p.sampleReady === false ? '…' : `${cpu.toFixed(cpu>=10?0:1)}%`; const io = processIoLabel(p); const protectedLabel = p.protected ? '<i class="process-protected">PROTECTED</i>' : '';
+    root.innerHTML = list.slice(0,PROCESS_ROW_LIMIT).map(p=>{
+      const cpuLabel = processCpuLabel(p); const io = processIoLabel(p); const protectedLabel = p.protected ? '<i class="process-protected">PROTECTED</i>' : '';
       const revealDisabled = p.canReveal ? '' : 'disabled'; const restartDisabled = p.canRestart ? '' : 'disabled'; const endDisabled = p.canTerminate ? '' : 'disabled';
-      return `<div class="process-row" data-pid="${Number(p.pid)||0}"><div class="process-name"><strong title="${escapeHtml(p.path||'')}">${escapeHtml(p.name||'Unknown')}</strong><small>${escapeHtml(p.path||'Path unavailable')}</small>${protectedLabel}</div><b class="process-cpu">${cpuLabel}</b><span>${formatBytes(p.memoryBytes||0)}</span><span class="process-io">${escapeHtml(io)}</span><code>${Number(p.pid)||0}</code><div class="process-actions"><button data-process-action="reveal" ${revealDisabled}>Folder</button><button data-process-action="copy" ${p.path?'':'disabled'}>Copy path</button><button data-process-action="restart" ${restartDisabled}>Restart</button><button class="danger-link" data-process-action="end" ${endDisabled}>End</button></div></div>`;
+      return `<div class="process-row" data-pid="${Number(p.pid)||0}" data-name="${escapeHtml(p.name||'Unknown')}"><div class="process-name"><strong title="${escapeHtml(p.path||'')}">${escapeHtml(p.name||'Unknown')}</strong><small>${escapeHtml(p.path||'Path unavailable')}</small>${protectedLabel}</div><b class="process-cpu">${cpuLabel}</b><span class="process-memory">${formatBytes(p.memoryBytes||0)}</span><span class="process-io">${escapeHtml(io)}</span><code>${Number(p.pid)||0}</code><div class="process-actions"><button data-process-action="reveal" ${revealDisabled}>Folder</button><button data-process-action="copy" ${p.path?'':'disabled'}>Copy path</button><button data-process-action="restart" ${restartDisabled}>Restart</button><button class="danger-link" data-process-action="end" ${endDisabled}>End</button></div></div>`;
     }).join('');
   }
 
@@ -1029,7 +1083,7 @@
     if (!api.getProcesses) return;
     if (force) setText('#processManagerSubtitle','Refreshing running process telemetry…');
     try { const snapshot=await api.getProcesses(force);if(snapshot?.error||snapshot?.ok===false)throw Error(snapshot.error||'Process read failed');processSnapshot=snapshot; } catch { renderProcesses();setText('#processManagerSubtitle',processSnapshot?'Refresh failed · showing the last successful process snapshot.':'Process inventory unavailable · use Retry read above.');return; }
-    renderProcesses();
+    if (!force && processListInUse()) updateProcessesInPlace(); else renderProcesses();
   }
 
   function filteredInstalledApps() {
@@ -1080,7 +1134,7 @@
   function stopAppCenterAutoRefresh(){ if(appCenterRefreshTimer){clearInterval(appCenterRefreshTimer);appCenterRefreshTimer=null;} }
   function startAppCenterAutoRefresh(){
     stopAppCenterAutoRefresh();
-    appCenterRefreshTimer=setInterval(()=>{ if($('#view-apps')?.classList.contains('active') && !appCenterLoading) refreshProcesses(false); },2500);
+    appCenterRefreshTimer=setInterval(()=>{ if(!document.hidden && $('#view-apps')?.classList.contains('active') && !appCenterLoading) refreshProcesses(false); },2500);
   }
 
 
@@ -1476,12 +1530,12 @@
     const st=stableReleaseState;
     if(!st)return;
     setText('#stableChannel', st.channel || 'Stable');
-    setText('#stableVersion', st.version || appInfo?.version || '2.5.2');
+    setText('#stableVersion', st.version || appInfo?.version || '2.6.0');
     setText('#stablePreflight', st.ready ? 'READY' : 'REVIEW');
     setText('#stablePreflightDetail', `${st.passed||0}/${st.total||0} checks passed${st.informational?` · ${st.informational} info`:''}`);
     const prev=st.previousSession;
     setText('#stablePreviousSession', !prev?.available ? 'FIRST RUN' : prev.cleanShutdown ? 'CLEAN' : 'NOTE');
-    setText('#stablePreviousSessionDetail', !prev?.available ? `No previous v${st.version||appInfo?.version||'2.5.2'} session marker yet` : prev.cleanShutdown ? `Previous ${prev.version||''} session closed cleanly` : 'Prior session has no clean-shutdown marker · informational only');
+    setText('#stablePreviousSessionDetail', !prev?.available ? `No previous v${st.version||appInfo?.version||'2.6.0'} session marker yet` : prev.cleanShutdown ? `Previous ${prev.version||''} session closed cleanly` : 'Prior session has no clean-shutdown marker · informational only');
     const root=$('#stableChecks');
     const checks=Array.isArray(st.checks)?st.checks:[];
     if(root)root.innerHTML=checks.length?checks.map(c=>`<div class="reliability-check ${c.ok?'':c.optional?'info':'warn'}"><i></i><div><strong>${escapeHtml(c.label||c.id||'Check')}</strong><small>${escapeHtml(c.detail||'')}</small></div></div>`).join(''):'<div class="empty">No release-readiness checks returned.</div>';
@@ -1764,7 +1818,7 @@
     finally{updateInstallBusy=false;renderUpdateReleaseCenter();}
   }
   function renderUpdateReleaseCenter(){
-    const st=updateReleaseState||{};const settings=st.settings||{};const current=st.currentVersion||appInfo?.version||'2.5.2';const latest=st.latestVersion||null;const trust=st.trust||{};
+    const st=updateReleaseState||{};const settings=st.settings||{};const current=st.currentVersion||appInfo?.version||'2.6.0';const latest=st.latestVersion||null;const trust=st.trust||{};
     setText('#updateCurrentVersion',`v${current}`);setText('#updateBuildType',st.build?.type||'Build origin unavailable');
     setText('#updateLatestVersion',latest?`v${latest}`:'Not checked');
     setText('#updateLatestMeta',st.error?`Check failed · ${st.error}`:st.updateAvailable?'New release available':latest?'Installed version is current or newer':'Run an update check to query official releases');
@@ -1832,7 +1886,7 @@
   }
   async function loadGitHubRepoDetails(repo,force=true){
     if(!repo||githubRepoLoading)return;if(!force&&githubRepoDetails?.repository?.fullName===repo){renderGitHubRepoDetails();return;}githubRepoLoading=true;githubRepoDetails=null;renderGitHubRepoDetails();
-    try{const out=await api.getGitHubRepoDetails?.(repo);if(!out?.ok){toast('Repository details unavailable',out?.error||'GitHub request failed.');return;}githubRepoDetails=out;githubRepoDetails._selectedBranch=out.repository?.defaultBranch||githubSelectedRepoObject()?.defaultBranch||'';renderGitHubRepoDetails();if($('#githubReleaseTitle')&&!$('#githubReleaseTitle').value.trim())$('#githubReleaseTitle').value=`${out.repository?.name||'Release'} v${appInfo?.version||'2.5.2'}`;}catch(error){toast('Repository details unavailable',String(error?.message||error));}finally{githubRepoLoading=false;renderGitHubRepoDetails();renderGitHubCenter();}
+    try{const out=await api.getGitHubRepoDetails?.(repo);if(!out?.ok){toast('Repository details unavailable',out?.error||'GitHub request failed.');return;}githubRepoDetails=out;githubRepoDetails._selectedBranch=out.repository?.defaultBranch||githubSelectedRepoObject()?.defaultBranch||'';renderGitHubRepoDetails();if($('#githubReleaseTitle')&&!$('#githubReleaseTitle').value.trim())$('#githubReleaseTitle').value=`${out.repository?.name||'Release'} v${appInfo?.version||'2.6.0'}`;}catch(error){toast('Repository details unavailable',String(error?.message||error));}finally{githubRepoLoading=false;renderGitHubRepoDetails();renderGitHubCenter();}
   }
   function showGitHubSetup(){
     const configured=Boolean(githubCenterState?.configured||githubCenterState?.credential?.configured);const login=githubCenterState?.profile?.login||'';
@@ -2066,8 +2120,8 @@
   async function showAbout() {
     setProfileMenu(false);
     try { appInfo = await api.getAppInfo?.() || appInfo; } catch {}
-    const info = appInfo || {name:'Purple Dragon PowerTools',version:'2.5.2',edition:'Stable Release',creator:'Purple Dragon Foundation Ltd',company:'Purple Dragon Foundation Ltd',tagline:'Software Development · Innovation · Solutions',arch:'x64'};
-    const version = escapeHtml(info.version || '2.5.2');
+    const info = appInfo || {name:'Purple Dragon PowerTools',version:'2.6.0',edition:'Stable Release',creator:'Purple Dragon Foundation Ltd',company:'Purple Dragon Foundation Ltd',tagline:'Software Development · Innovation · Solutions',arch:'x64'};
+    const version = escapeHtml(info.version || '2.6.0');
     const edition = escapeHtml(info.edition || 'AI Command Center');
     const creator = escapeHtml(info.creator || 'Purple Dragon Foundation Ltd');
     const arch = escapeHtml(architectureLabel(info.arch));
@@ -2111,7 +2165,7 @@
 
   function showAssistant() {
     const contextLabel=!aiContextEnabled()?'SYSTEM CONTEXT: OFF':aiContextCloudAllowed()?'SYSTEM CONTEXT: LOCAL + CLOUD OPT-IN':'SYSTEM CONTEXT: LOCAL-ONLY';
-    openModal('PowerTools AI Assistant', `<div class="assistant-chat"><div class="assistant-context-pill">${contextLabel}</div><p>v2.5.2 AI Command Center can use a pinned model or Dragon Router with redacted System-Aware context. Cloud AI receives system context only when you explicitly enable the separate cloud-context option in AI Command Center.</p><input id="assistantInput" placeholder="Try: Why does my PC feel slow right now?" /><button class="primary-btn" id="assistantAsk">Ask</button><div class="response" id="assistantResponse">Ready.</div></div>`, 'AI ASSISTANT');
+    openModal('PowerTools AI Assistant', `<div class="assistant-chat"><div class="assistant-context-pill">${contextLabel}</div><p>v2.6.0 AI Command Center can use a pinned model or Dragon Router with redacted System-Aware context. Cloud AI receives system context only when you explicitly enable the separate cloud-context option in AI Command Center.</p><input id="assistantInput" placeholder="Try: Why does my PC feel slow right now?" /><button class="primary-btn" id="assistantAsk">Ask</button><div class="response" id="assistantResponse">Ready.</div></div>`, 'AI ASSISTANT');
     setTimeout(()=>$('#assistantInput')?.focus(),50);
     $('#assistantAsk')?.addEventListener('click', answerAssistant);
     $('#assistantInput')?.addEventListener('keydown', e=>{ if(e.key==='Enter') answerAssistant(); });
@@ -2138,7 +2192,7 @@
     else if(q.includes('privacy') || q.includes('metadata') || q.includes('digital footprint') || q.includes('exposure')) answer = 'Open Privacy & App Trust Intelligence for self-auditing public identifiers, domain DNS exposure, file metadata, installed-app publisher coverage, and local SHA-256 / Authenticode trust signals. Privacy and App Trust findings stay out of System-Aware AI context and exported reports.';
     else if(q.includes('feature lab') || q.includes('sandbox') || q.includes('wsl') || q.includes('hyper-v') || q.includes('hyperv')) answer = featureLabState ? `Windows Feature Lab has discovered ${featureLabState.summary?.featureCount||0} capabilities on this PC, with ${featureLabState.summary?.supported||0} reported as supported and ${featureLabState.summary?.enabled||0} enabled. Open Feature Lab for compatibility details and guarded changes.` : 'Open Windows Feature Lab to inspect buried Windows capabilities. The scan is lazy and can optionally request administrator approval for deeper optional-feature state.';
     else if(q.includes('vpn') || q.includes('nord') || q.includes('expressvpn')) answer = vpnCenterState ? `VPN Center sees ${vpnCenterState.summary?.installedCount||0} supported client${vpnCenterState.summary?.installedCount===1?'':'s'} installed, ${vpnCenterState.summary?.runningCount||0} running, and ${vpnCenterState.summary?.connectedCount||0} active tunnel${vpnCenterState.summary?.connectedCount===1?'':'s'}. Open Network PowerTools to launch, connect, disconnect, or refresh NordVPN and ExpressVPN.` : 'Open Network PowerTools to detect NordVPN and ExpressVPN. VPN detection is local and lazy; credentials remain inside the official provider apps.';
-    else if(q.includes('stable') || q.includes('release') || q.includes('preflight')) answer = stableReleaseState ? `Stable preflight is ${stableReleaseState.ready?'READY':'REVIEW'} with ${stableReleaseState.passed||0}/${stableReleaseState.total||0} checks passed. Open Settings for the complete local release-readiness list.` : 'Open Settings to run the v2.5.2 release preflight. It uses local runtime/configuration checks and does not trigger hardware or VPN scans.';
+    else if(q.includes('stable') || q.includes('release') || q.includes('preflight')) answer = stableReleaseState ? `Stable preflight is ${stableReleaseState.ready?'READY':'REVIEW'} with ${stableReleaseState.passed||0}/${stableReleaseState.total||0} checks passed. Open Settings for the complete local release-readiness list.` : 'Open Settings to run the v2.6.0 release preflight. It uses local runtime/configuration checks and does not trigger hardware or VPN scans.';
     else if(q.includes('automation') || q.includes('rule') || q.includes('schedule')) answer = automationState ? `Automation Engine is ${automationState.masterEnabled===false?'paused':automationState.running?'active':'ready'} with ${automationState.enabledCount||0} enabled rule${automationState.enabledCount===1?'':'s'} (${automationState.ruleCount||0} total).${automationState.nextScheduledAt?` Next daily schedule: ${formatAutomationSchedule(automationState.nextScheduledAt)}.`:''}` : 'Open Automation to load the local Automation Engine, rules, schedules, and run history.';
     else if(q.includes('process')) answer = processSnapshot?.summary ? `Process Manager+ currently sees ${processSnapshot.summary.count} processes using about ${formatBytes(processSnapshot.summary.totalMemoryBytes||0)} of working-set memory. Open Process & Apps for per-process CPU, memory and I/O.` : 'Open Process & Apps to load the on-demand process inventory.';
     else if(q.includes('installed app') || q.includes('program')) answer = installedAppsSnapshot?.summary ? `App Manager+ currently sees ${installedAppsSnapshot.summary.count} installed applications in Windows uninstall registry inventory.` : 'Open Process & Apps to load installed applications.';
@@ -2163,6 +2217,50 @@
   function renderDrafts() {
     const render = (key, target) => { const el=$(target); if(!el)return; const arr=JSON.parse(localStorage.getItem(key)||'[]'); el.innerHTML=arr.length?arr.map(x=>`<div class="draft-item"><strong>${escapeHtml(x.name)}</strong><small>${relativeTime(x.at)}</small></div>`).join(''):'<div class="empty">No local drafts yet.</div>'; };
     render('pt.experiments','#experimentList');
+  }
+
+  function saveUiSettings() {
+    const previousInterval = intervalMs;
+    applySettings();
+    if (intervalMs !== previousInterval) startSampling();
+    let saved = true;
+    try { localStorage.setItem('pt.settings',JSON.stringify({glow:$('#glowRange').value,motion:$('#motionToggle').checked,compact:$('#compactToggle').checked,interval:intervalMs})); } catch { saved = false; }
+    setText('#uiSettingsStatus', saved ? 'Saved.' : 'Could not be saved. This change lasts until you close PowerTools.');
+  }
+
+  function renderBackgroundState(state) {
+    if (!state?.ok) { setText('#backgroundStatus', state?.error || 'Background settings could not be loaded.'); return; }
+    const startup = state.startup || {}, on = Boolean(startup.enabled && !startup.blocked);
+    $('#closeAction').value = state.closeAction; $('#closeAction').disabled = !state.trayReady;
+    $('#startWithWindows').checked = on; $('#startWithWindows').disabled = !startup.supported;
+    $('#startHidden').checked = state.startHidden; $('#startHidden').disabled = !on;
+    setText('#startWithWindowsNote', startup.blocked ? 'Turned off in Windows Startup Apps. Turn it on here to allow it again.' : startup.supported ? 'Open PowerTools when you sign in, so your rules are always active.' : startup.reason);
+    if (!state.trayReady) setText('#backgroundStatus', 'The tray icon is unavailable, so closing the window quits PowerTools.');
+  }
+  function bindBackground() {
+    if (!nativeApi) { renderBackgroundState({ok:true,closeAction:'ask',startHidden:true,trayReady:false,startup:{supported:false,reason:'Available in the desktop app.'}}); return; }
+    api.getBackgroundState().then(renderBackgroundState).catch(()=>renderBackgroundState(null));
+    for (const id of ['closeAction','startWithWindows','startHidden']) $(`#${id}`).addEventListener('change', async () => {
+      let state = null;
+      try { state = await api.saveBackgroundState({closeAction:$('#closeAction').value,startWithWindows:$('#startWithWindows').checked,startHidden:$('#startHidden').checked}); } catch {}
+      if (state?.ok) { setText('#backgroundStatus','Saved.'); renderBackgroundState(state); return; }
+      try { renderBackgroundState(await api.getBackgroundState()); } catch {}
+      setText('#backgroundStatus', state?.error || 'This change could not be saved.');
+    });
+    nativeApi.onBackgroundChanged(state => {
+      renderBackgroundState(state);
+      notificationPreferenceRevision++;
+      notificationPrefs = statusTools.preferences(state.notifications);
+      try { localStorage.setItem('pt.notifications.v1',JSON.stringify(notificationPrefs)); } catch {}
+      $('#notificationQuiet').checked = notificationPrefs.quiet; $('#notificationInfo').checked = notificationPrefs.infoToasts;
+      automationLoaded = false; refreshActivity();
+      if ($('#view-automation')?.classList.contains('active')) loadAutomationCenter(true);
+    });
+    nativeApi.onAppCommand(command => {
+      if (command !== 'check-updates') return;
+      loadUpdateReleaseCenter(true); // Started first so opening the page does not begin a cached read.
+      closeModal(); navigate('integrations');
+    });
   }
 
   function applySettings(load=false) {
@@ -2199,7 +2297,7 @@
     $('#refreshStartup')?.addEventListener('click',async()=>{await refreshStartup(true);toast('Startup inventory refreshed')});
     $('#systemExport')?.addEventListener('click',doExport);
     $$('.profile-btn').forEach(btn=>btn.addEventListener('click',()=>setPowerProfile(btn.dataset.profile)));
-    $('#clearActivity')?.addEventListener('click',()=>{ if(demoMode){localStorage.removeItem('pt.activity');refreshActivity();} else toast('Activity log is session-managed','Restarting the app clears the current session history.'); });
+    $('#clearActivity')?.addEventListener('click',async()=>{const out=await api.clearActivity?.();if(out?.ok)await refreshActivity();else toast('Activity could not be cleared',out?.error||'');});
     $('#dataExport')?.addEventListener('click',doExport);
     $('#refreshDrives')?.addEventListener('click',async()=>{await loadDataHub(true);toast('Drive inventory refreshed')});
     $('#analyzeStorage')?.addEventListener('click',runFolderAnalysis);
@@ -2268,7 +2366,7 @@
     $$('[data-automation-preset]').forEach(btn=>btn.addEventListener('click',()=>applyAutomationPreset(btn.dataset.automationPreset)));
     $('#automationRuleList')?.addEventListener('click',async e=>{const btn=e.target.closest('[data-automation-action]');if(!btn)return;const row=btn.closest('[data-rule-id]');const id=row?.dataset.ruleId;const rule=automationState?.rules?.find(r=>r.id===id);if(!rule)return;const action=btn.dataset.automationAction;if(action==='toggle'){const r=await api.setAutomationRuleEnabled(id,!rule.enabled);if(r?.ok){automationState=r.state;renderAutomationCenter();await refreshActivity();}}else if(action==='edit'){automationEditingRuleId=id;resetAutomationBuilder(rule);$('#automationName')?.scrollIntoView({behavior:'smooth',block:'center'});}else if(action==='run'){btn.disabled=true;const r=await api.runAutomationRuleNow(id);btn.disabled=false;if(r?.state){automationState=r.state;renderAutomationCenter();}toast(r?.ok?'Automation action executed':'Automation action failed',r?.item?.detail||r?.error||rule.name);await refreshActivity();}else if(action==='delete'){const r=await api.deleteAutomationRule(id);if(r?.ok){automationState=r.state;renderAutomationCenter();if(automationEditingRuleId===id)resetAutomationBuilder();toast('Automation rule deleted',rule.name);await refreshActivity();}}});
     $('#clearAutomationHistory')?.addEventListener('click',async()=>{const r=await api.clearAutomationHistory();if(r?.ok){automationState=r.state;renderAutomationCenter();toast('Automation history cleared');}});
-    $('#saveSettings')?.addEventListener('click',()=>{ applySettings(); localStorage.setItem('pt.settings',JSON.stringify({glow:$('#glowRange').value,motion:$('#motionToggle').checked,compact:$('#compactToggle').checked,interval:Number($('#intervalSelect').value)})); startSampling(); toast('Settings saved'); logActivity('Settings updated',`Telemetry interval ${intervalMs} ms`); });
+    ['#glowRange','#motionToggle','#compactToggle','#intervalSelect'].forEach(id=>$(id)?.addEventListener('change',saveUiSettings));
     $('#refreshReliability')?.addEventListener('click',async()=>{reliabilityLoaded=false;await loadReliability(true);toast('Reliability status refreshed');});
     $('#copyReliability')?.addEventListener('click',async()=>{const out=await api.copyReliabilitySummary?.();if(out?.ok){reliabilityState=out.status||reliabilityState;renderReliability();toast('Reliability summary copied');}else toast(demoMode?'Desktop-only action':'Unable to copy reliability summary',out?.error||'');});
     $('#openReliabilityLogs')?.addEventListener('click',async()=>{const out=await api.openReliabilityLogs?.();if(out?.ok)toast('PowerTools data folder opened');else toast(demoMode?'Desktop-only action':'Unable to open log folder',out?.error||'');});
@@ -2366,6 +2464,12 @@
       }
       if (e.key === 'Escape') { setProfileMenu(false); closeModal(); }
     });
+    document.addEventListener('visibilitychange',handleVisibility);
+    $('.process-head').addEventListener('click',event=>{
+      const button=event.target.closest('[data-process-sort]');if(!button)return;
+      const select=$('#processSort');select.value=workspace.nextSort(select.value,button.dataset.processSort);select.dispatchEvent(new Event('change'));
+    });
+    $('#processList')?.addEventListener('mouseleave',()=>{if(processSnapshot&&!processListInUse())renderProcesses();});
     window.addEventListener('resize',()=>drawCharts());
     $('#minBtn')?.addEventListener('click',()=>api.minimize()); $('#maxBtn')?.addEventListener('click',()=>api.maximize()); $('#closeBtn')?.addEventListener('click',()=>api.close());
   }
@@ -2375,8 +2479,8 @@
     setText('#greeting', `${hour<12?'GOOD MORNING':hour<18?'GOOD AFTERNOON':'GOOD EVENING'}, ADMIN`);
     setText('#assistantMessage','Ask about performance, automation, security, network, hardware, storage, or use a selected AI provider/model.');
     restoreWorkspaceFields(); renderNavigationHub();
-    bindStatusNotifications(); bindWorkspace(); bindEvents(); applySettings(true); renderDrafts(); resetAutomationBuilder(); renderAiContext(); renderPrivacySummary(); if($('#modelCustomEndpoint'))$('#modelCustomEndpoint').value=modelCustomEndpoint();
-    api.getAppInfo?.().then(info=>{appInfo=info||null;const version=info?.version||'2.5.2';const menuVersion=$('#profileMenu .profile-menu-version');if(menuVersion)menuVersion.textContent=`v${version} · ${info?.edition||'Stable Release'}`;}).catch(()=>{});
+    bindStatusNotifications(); bindWorkspace(); bindEvents(); bindBackground(); applySettings(true); renderDrafts(); resetAutomationBuilder(); renderAiContext(); renderPrivacySummary(); if($('#modelCustomEndpoint'))$('#modelCustomEndpoint').value=modelCustomEndpoint();
+    api.getAppInfo?.().then(info=>{appInfo=info||null;const version=info?.version||'2.6.0';const menuVersion=$('#profileMenu .profile-menu-version');if(menuVersion)menuVersion.textContent=`v${version} · ${info?.edition||'Stable Release'}`;}).catch(()=>{});
     window.addEventListener('error',event=>{nativeApi?.reportRendererError?.({message:event?.error?.stack||event?.message||'Renderer window error'});});
     window.addEventListener('unhandledrejection',event=>{nativeApi?.reportRendererError?.({message:event?.reason?.stack||event?.reason?.message||String(event?.reason||'Renderer unhandled rejection')});});
     if(nativeApi?.rendererReady) nativeApi.rendererReady().then(status=>{reliabilityState=status;reliabilityLoaded=Boolean(status);if($('#view-settings')?.classList.contains('active'))renderReliability();}).catch(()=>{});

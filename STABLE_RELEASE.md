@@ -37,4 +37,4 @@ This file records the promotion rule used to move v2.1.0 from Release Candidate 
 - Diagnostics/support exports remain sanitized.
 - Heavy hardware, VPN, GitHub, and cloud-provider discovery remains lazy where designed.
 
-See [PUBLIC_RELEASE_READINESS.md](PUBLIC_RELEASE_READINESS.md) for the full readiness record, [RELEASE_NOTES_v2.1.0-rc.1.md](RELEASE_NOTES_v2.1.0-rc.1.md) for prerelease notes, and [RELEASE_NOTES_v2.1.0.md](RELEASE_NOTES_v2.1.0.md) for the Stable release notes.
+See [PUBLIC_RELEASE_READINESS.md](PUBLIC_RELEASE_READINESS.md) for the full readiness record, [docs/releases/RELEASE_NOTES_v2.1.0-rc.1.md](docs/releases/RELEASE_NOTES_v2.1.0-rc.1.md) for prerelease notes, and [v2.1.0 release](https://github.com/bubblegump30/PurpleDragonPowerTools/releases/tag/v2.1.0) for the Stable release notes.
