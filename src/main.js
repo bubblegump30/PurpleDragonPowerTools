@@ -270,7 +270,8 @@ function writeBackgroundPreferences(input) {
 function windowsStartupState() {
   const support=background.startupSupport({platform:process.platform,packaged:app.isPackaged,portable:Boolean(process.env.PORTABLE_EXECUTABLE_DIR)});
   if (!support.supported) return {...support,enabled:false,blocked:false};
-  const item=(app.getLoginItemSettings().launchItems||[]).find(entry=>entry.name===background.RUN_ENTRY_NAME);
+  // Electron only finds an entry whose path contains spaces when that path is quoted.
+  const item=(app.getLoginItemSettings({path:`"${process.execPath}"`}).launchItems||[]).find(entry=>entry.name===background.RUN_ENTRY_NAME);
   return {...support,enabled:Boolean(item),blocked:Boolean(item && !item.enabled)};
 }
 function setWindowsStartup(enabled) {
