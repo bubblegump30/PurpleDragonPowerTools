@@ -50,7 +50,7 @@ jobs:
           if ($pkg.private -ne $true) { throw "package.json private must remain true." }
           $required = @(
             'LICENSE',
-            'RELEASE_NOTES_v2.4.0.md',
+            'docs/releases/RELEASE_NOTES_v2.4.0.md',
             'STABLE_TAG_SIGNING.md',
             'UPDATE_RELEASE_TRUST.md',
             'release-manifest.schema.json',
@@ -324,7 +324,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "Purple Dragon PowerTools v2.4.0" \
-            --notes-file "RELEASE_NOTES_v2.4.0.md" \
+            --notes-file "docs/releases/RELEASE_NOTES_v2.4.0.md" \
             --latest
 
       - name: Verify published release metadata and asset digests

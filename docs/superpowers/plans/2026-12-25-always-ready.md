@@ -39,5 +39,5 @@ login item; `src/renderer.js` pauses sampling on `document.hidden`.
 - [ ] Failing test, implement, pass, commit.
 
 ### Task 4: Release preparation
-**Files:** version strings, `CHANGELOG.md`, `README.md`, `RELEASE_NOTES_v2.6.0.md`, publisher workflow, readiness workflow, `scripts/test-release-publisher.js`.
+**Files:** version strings, `CHANGELOG.md`, `README.md`, `docs/releases/RELEASE_NOTES_v2.6.0.md`, publisher workflow, readiness workflow, `scripts/test-release-publisher.js`.
 - [ ] All test scripts pass, app exercised in real Electron, commit.
