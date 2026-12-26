@@ -1,7 +1,8 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Notification, screen, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Notification, screen, safeStorage, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const workspace = require('./workspace');
 const statusTools = require('./status-notifications');
+const background = require('./background-mode');
 const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -21,6 +22,11 @@ let previousSessionState = null;
 let currentSessionState = null;
 
 let mainWindow;
+let tray = null;
+let quitting = false;
+let closePromptOpen = false;
+let pendingMaximize = false;
+let cachedBackgroundPreferences = null;
 let previousCpuSamples = null;
 let cachedStaticInfo = null;
 let cachedStaticAt = 0;
@@ -234,12 +240,108 @@ ipcMain.handle('notifications:getPreferences',event=>event.sender===mainWindow?.
 ipcMain.handle('notifications:savePreferences',(event,payload)=>{
   if(event.sender!==mainWindow?.webContents)return {ok:false,error:'Untrusted window'};
   if(typeof payload?.quiet!=='boolean'||typeof payload?.infoToasts!=='boolean')return {ok:false,error:'Invalid preferences'};
-  try {
-    const prefs=statusTools.preferences(payload),file=notificationPreferencesPath(),temporary=file+'.tmp';
-    fs.writeFileSync(temporary,JSON.stringify(prefs),'utf8');fs.renameSync(temporary,file);cachedNotificationPreferences=prefs;
-    return {ok:true};
-  } catch(error) {return {ok:false,error:String(error.message||error)};}
+  try { writeNotificationPreferences(payload); return {ok:true}; }
+  catch(error) {return {ok:false,error:String(error.message||error)};}
 });
+function writeNotificationPreferences(input) {
+  const prefs=statusTools.preferences(input);
+  writeJsonAtomic(notificationPreferencesPath(),prefs);
+  cachedNotificationPreferences=prefs;
+}
+function writeJsonAtomic(file,value) {
+  const temporary=file+'.tmp';
+  fs.writeFileSync(temporary,JSON.stringify(value),'utf8');fs.renameSync(temporary,file);
+}
+
+// v2.6.0 Always Ready: tray, close behaviour and Windows startup.
+function backgroundPreferencesPath() { return path.join(app.getPath('userData'),'background-preferences.json'); }
+function getBackgroundPreferences() {
+  if (cachedBackgroundPreferences) return cachedBackgroundPreferences;
+  let raw = null;
+  try { const file=backgroundPreferencesPath(); if (fs.existsSync(file)) raw=JSON.parse(fs.readFileSync(file,'utf8')); }
+  catch (error) { writeDiagnostic('background preferences load', error); }
+  return cachedBackgroundPreferences = background.normalize(raw);
+}
+function writeBackgroundPreferences(input) {
+  const prefs=background.normalize({...getBackgroundPreferences(),...input});
+  writeJsonAtomic(backgroundPreferencesPath(),prefs);
+  cachedBackgroundPreferences=prefs;
+}
+function windowsStartupState() {
+  const support=background.startupSupport({platform:process.platform,packaged:app.isPackaged,portable:Boolean(process.env.PORTABLE_EXECUTABLE_DIR)});
+  if (!support.supported) return {...support,enabled:false,blocked:false};
+  const item=(app.getLoginItemSettings().launchItems||[]).find(entry=>entry.name===background.RUN_ENTRY_NAME);
+  return {...support,enabled:Boolean(item),blocked:Boolean(item && !item.enabled)};
+}
+function setWindowsStartup(enabled) {
+  app.setLoginItemSettings({openAtLogin:enabled,name:background.RUN_ENTRY_NAME,path:process.execPath,args:background.loginArgs(getBackgroundPreferences().startHidden)});
+}
+function backgroundState() {
+  return {ok:true,...getBackgroundPreferences(),trayReady:Boolean(tray),startup:windowsStartupState(),notifications:getNotificationPreferences()};
+}
+function broadcastBackgroundState() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('background:changed',backgroundState());
+}
+ipcMain.handle('background:get',event=>event.sender===mainWindow?.webContents?backgroundState():{ok:false,error:'Untrusted window'});
+ipcMain.handle('background:save',(event,payload)=>{
+  if (event.sender!==mainWindow?.webContents) return {ok:false,error:'Untrusted window'};
+  if (!background.CLOSE_ACTIONS.includes(payload?.closeAction)||typeof payload?.startHidden!=='boolean'||typeof payload?.startWithWindows!=='boolean') return {ok:false,error:'Invalid preferences'};
+  try {
+    const before=getBackgroundPreferences(),startup=windowsStartupState();
+    writeBackgroundPreferences({closeAction:payload.closeAction,startHidden:payload.startHidden});
+    const changed=payload.startWithWindows!==(startup.enabled&&!startup.blocked)||(payload.startWithWindows&&before.startHidden!==payload.startHidden);
+    if (startup.supported && changed) setWindowsStartup(payload.startWithWindows);
+    return backgroundState();
+  } catch (error) { writeDiagnostic('background preferences save', error); return {ok:false,error:String(error.message||error)}; }
+});
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  if (pendingMaximize) { pendingMaximize=false; mainWindow.maximize(); }
+  recoverWindowBounds();
+  mainWindow.focus();
+}
+async function askCloseAction() {
+  if (closePromptOpen) return;
+  closePromptOpen=true;
+  try {
+    const {response}=await dialog.showMessageBox(mainWindow,{
+      type:'question',title:'Close PowerTools',message:'Keep PowerTools running in the background?',
+      detail:'In the tray, your automation rules, alerts and scheduled update checks keep working. If you quit, they stop until you open PowerTools again.\n\nPowerTools will remember your choice. You can change it in Settings.',
+      buttons:['Keep Running in Tray','Quit PowerTools','Cancel'],defaultId:0,cancelId:2,noLink:true
+    });
+    if (response===2) return;
+    try { writeBackgroundPreferences({closeAction:response===0?'tray':'quit'}); broadcastBackgroundState(); }
+    catch (error) { writeDiagnostic('background preferences save', error); }
+    if (response===0) mainWindow?.hide(); else app.quit();
+  } finally { closePromptOpen=false; }
+}
+function trayMenu() {
+  return Menu.buildFromTemplate(background.menuTemplate({
+    automationReady:automationInitialized,
+    automationEnabled:automationSettings.masterEnabled!==false,
+    quiet:getNotificationPreferences().quiet
+  },{
+    open:showMainWindow,
+    toggleAutomation:()=>setAutomationMasterEnabled(automationSettings.masterEnabled===false).then(broadcastBackgroundState).catch(error=>writeDiagnostic('tray automation',error)),
+    toggleQuiet:()=>{ try { const prefs=getNotificationPreferences(); writeNotificationPreferences({...prefs,quiet:!prefs.quiet}); broadcastBackgroundState(); } catch(error) { writeDiagnostic('tray quiet mode',error); } },
+    checkUpdates:()=>{ showMainWindow(); mainWindow?.webContents.send('app:command','check-updates'); },
+    quit:()=>app.quit()
+  }));
+}
+function createTray() {
+  try {
+    const icon=nativeImage.createFromPath(path.join(__dirname,'assets','purple-dragon-foundation-mark.ico'));
+    if (icon.isEmpty()) throw Error('Tray icon could not be loaded.');
+    tray=new Tray(icon);
+    tray.setToolTip('Purple Dragon PowerTools');
+    tray.on('click',showMainWindow);
+    // Built on each open so labels always match the current state.
+    tray.on('right-click',()=>tray.popUpContextMenu(trayMenu()));
+  } catch (error) { tray=null; writeDiagnostic('tray', error); }
+}
 
 function windowStatePath() {
   try { return path.join(app.getPath('userData'), 'window-state.json'); }
@@ -261,7 +363,8 @@ function readWindowState() {
   } catch (error) { writeDiagnostic('window state load', error); return fitWindowState(); }
 }
 function recoverWindowBounds() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
+  // Moving a hidden maximized window would reveal it; showMainWindow re-checks instead.
+  if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
   const saved = mainWindow.isMaximized() ? mainWindow.getNormalBounds() : mainWindow.getBounds();
   const fitted = fitWindowState(saved);
   mainWindow.setMinimumSize(fitted.minWidth, fitted.minHeight);
@@ -280,7 +383,7 @@ function saveWindowStateNow() {
     const file = windowStatePath();
     if (!file) return;
     const bounds = mainWindow.isMaximized() ? mainWindow.getNormalBounds() : mainWindow.getBounds();
-    fs.writeFileSync(file, JSON.stringify({ ...bounds, maximized: mainWindow.isMaximized(), savedAt: new Date().toISOString() }, null, 2), 'utf8');
+    fs.writeFileSync(file, JSON.stringify({ ...bounds, maximized: pendingMaximize || mainWindow.isMaximized(), savedAt: new Date().toISOString() }, null, 2), 'utf8');
   } catch (error) { writeDiagnostic('window state save', error); }
 }
 
@@ -407,7 +510,7 @@ function getStableReleaseStatus() {
   const sensorDir = sensorBridgeDirectory();
   const sensorPresent = fs.existsSync(path.join(sensorDir,'LibreHardwareMonitorLib.dll')) && fs.existsSync(path.join(sensorDir,'hardware-sensor-bridge.ps1'));
   const checks = [
-    { id:'version', label:'Stable version', ok:app.getVersion()==='2.5.2', detail:`Runtime version ${app.getVersion()}` },
+    { id:'version', label:'Stable version', ok:app.getVersion()==='2.6.0', detail:`Runtime version ${app.getVersion()}` },
     { id:'renderer', label:'Renderer bridge', ok:Boolean(rendererReadyAt && mainWindow && !mainWindow.isDestroyed()), detail:rendererReadyAt ? 'UI-ready handshake received.' : 'Waiting for renderer ready signal.' },
     { id:'userdata', label:'Local data directory', ok:writable, detail:writable ? 'PowerTools local data directory is writable.' : 'PowerTools local data directory is not writable.' },
     { id:'runtime', label:'Core runtime files', ok:runtimeFiles.every(fs.existsSync), detail:runtimeFiles.every(fs.existsSync) ? 'HTML, preload, renderer, and styles are present.' : 'One or more required UI runtime files are missing.' },
@@ -433,8 +536,9 @@ function getStableReleaseStatus() {
   };
 }
 
-function createWindow() {
+function createWindow(hidden = false) {
   const savedWindow = readWindowState();
+  pendingMaximize = hidden && savedWindow.maximized;
   mainWindow = new BrowserWindow({
     width: savedWindow.width || 1540,
     height: savedWindow.height || 980,
@@ -444,7 +548,8 @@ function createWindow() {
     backgroundColor: '#070512',
     icon: path.join(__dirname, 'assets', 'purple-dragon-foundation-mark.png'),
     frame: false,
-    show: true,
+    show: !hidden,
+    paintWhenInitiallyHidden: !hidden, // Lets the page see that it starts hidden.
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -467,6 +572,7 @@ function createWindow() {
   });
   // v1.4.0 Stable: keep first paint independent from hardware/security/process/release-readiness/cloud-AI queries.
   mainWindow.once('ready-to-show', () => {
+    if (hidden) return;
     if (!mainWindow?.isDestroyed() && !mainWindow.isVisible()) mainWindow.show();
     if (savedWindow.maximized && !mainWindow.isMaximized()) mainWindow.maximize();
   });
@@ -477,7 +583,14 @@ function createWindow() {
   mainWindow.on('resize', queueWindowStateSave);
   mainWindow.on('maximize', queueWindowStateSave);
   mainWindow.on('unmaximize', queueWindowStateSave);
-  mainWindow.on('close', () => { saveWindowStateNow(); finishSessionState(); });
+  mainWindow.on('close', event => {
+    saveWindowStateNow();
+    const decision = background.closeDecision({ closeAction:getBackgroundPreferences().closeAction, quitting, trayReady:Boolean(tray) });
+    if (decision === 'close') { finishSessionState(); return; }
+    event.preventDefault();
+    if (decision === 'hide') mainWindow.hide(); else askCloseAction();
+  });
+  mainWindow.on('session-end', () => { saveWindowStateNow(); finishSessionState(); });
   mainWindow.on('unresponsive', () => { rendererUnresponsiveCount += 1; writeDiagnostic('renderer unresponsive', `count=${rendererUnresponsiveCount}`); });
   mainWindow.on('responsive', () => addActivity('Renderer recovered', 'The PowerTools interface became responsive again'));
   mainWindow.webContents.on('did-fail-load', (_event, code, description, validatedURL, isMainFrame) => {
@@ -2616,8 +2729,7 @@ async function executeAutomationAction(rule, triggerDetail, origin = 'engine') {
     } else if (action.type === 'navigate') {
       if (!AUTOMATION_VIEWS.has(action.view)) result = { ok: false, error: 'PowerTools page is not allowlisted.' };
       else {
-        if (mainWindow?.isMinimized()) mainWindow.restore();
-        mainWindow?.show();
+        showMainWindow();
         mainWindow?.webContents?.send('automation:navigate', action.view);
         result.detail = `Opened ${action.view}`;
       }
@@ -4603,6 +4715,11 @@ ipcMain.handle('activity:add', (_, title, detail) => {
   addActivity(String(title || 'Activity'), String(detail || ''));
   return activityLog;
 });
+ipcMain.handle('activity:clear', event => {
+  if (event.sender !== mainWindow?.webContents) return { ok: false, error: 'Untrusted window' };
+  activityLog = [];
+  return { ok: true };
+});
 
 ipcMain.handle('report:export', async () => {
   const [live, info, security, profiles, startupItems, storageInventory] = await Promise.all([getLiveMetrics(), getStaticInfo(true), getSecurityInfo(true), getPerformanceProfiles(), getStartupItems(true), getStorageInventory(true)]);
@@ -4729,26 +4846,31 @@ const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+  // Matches the installed shortcut's identity, which Windows needs to show notifications.
+  if (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR) app.setAppUserModelId('com.kyleaustin85.purpledragonpowertools');
+  app.on('second-instance', (_event, argv) => {
+    if (!mainWindow || mainWindow.isDestroyed() || background.startsHidden(argv)) return;
+    showMainWindow();
     addActivity('Existing instance focused', 'A second PowerTools launch was redirected to this window');
   });
   app.whenReady().then(() => {
     beginSessionState();
     updateReleaseCenter.noteLaunchRecovery();
     loadStaticCacheFromDisk();
-    createWindow();
+    createTray();
+    createWindow(Boolean(tray) && background.startsHidden(process.argv));
     setTimeout(() => initializeAutomationEngine().catch(error => writeDiagnostic('automation init', error)), 4200);
     setTimeout(() => {
       if (!updateReleaseCenter.shouldCheckOnStartup()) return;
       updateReleaseCenter.checkForUpdates({force:false}).catch(error => writeDiagnostic('startup update check', error));
     }, 8000);
+    setInterval(() => {
+      if (!updateReleaseCenter.shouldCheckRecurring()) return;
+      updateReleaseCenter.checkForUpdates({force:false}).catch(error => writeDiagnostic('scheduled update check', error));
+    }, 30 * 60 * 1000);
   }).catch(error => writeDiagnostic('app.whenReady', error));
 }
-app.on('before-quit', () => { finishSessionState(); if (automationEngineTimer) { clearInterval(automationEngineTimer); automationEngineTimer = null; } });
+app.on('before-quit', () => { quitting = true; finishSessionState(); if (automationEngineTimer) { clearInterval(automationEngineTimer); automationEngineTimer = null; } });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

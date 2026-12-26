@@ -1,6 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('powerTools', {
+  getBackgroundState: () => ipcRenderer.invoke('background:get'),
+  saveBackgroundState: preferences => ipcRenderer.invoke('background:save', preferences),
+  onBackgroundChanged: callback => ipcRenderer.on('background:changed', (_event, state) => callback(state)),
+  onAppCommand: callback => ipcRenderer.on('app:command', (_event, command) => callback(command)),
+  clearActivity: () => ipcRenderer.invoke('activity:clear'),
   resetWorkspaceWindow: () => ipcRenderer.invoke('window:resetWorkspace'),
   onNotification: callback => {
     const listener=(_event,payload)=>callback(payload);

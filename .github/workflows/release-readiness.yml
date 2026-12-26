@@ -77,6 +77,8 @@ jobs:
           node scripts/test-workspace.js
           node --check src/status-notifications.js
           node scripts/test-status-notifications.js
+          node --check src/background-mode.js
+          node scripts/test-background-mode.js
 
       - name: Validate package metadata
         shell: pwsh

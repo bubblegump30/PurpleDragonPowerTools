@@ -11,3 +11,11 @@
     FunctionEnd
   !endif
 !macroend
+
+; Remove the optional "Start with Windows" entry on uninstall. Upgrades keep the user's choice.
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "PurpleDragonPowerTools"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "PurpleDragonPowerTools"
+  ${endif}
+!macroend
