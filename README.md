@@ -28,7 +28,7 @@ Windows x64 · Electron 44.13.3 · MIT License
 
 ![Purple Dragon PowerTools settings](docs/screenshots/settings.svg)
 
-## Coming next: v2.6.0 — Always Ready
+## What's new in v2.6.0 — Always Ready
 
 - Keep PowerTools running in the system tray, so automation rules, alerts and update checks continue after you close the window.
 - Optionally start with Windows.
