@@ -13,5 +13,6 @@
 - Hardware, BIOS, motherboard, Secure Boot, TPM and drive encryption details now load without administrator rights. One slow or refused Windows query no longer blanks the rest.
 - SmartScreen now says when it is off instead of "Review settings".
 - The Portable version opens faster, in exchange for a larger download. The installed version still opens fastest.
+- Updated Electron to 44.13.3, which includes security fixes.
 
 The portable version does not offer Start with Windows. Executables remain unsigned; release integrity uses checksums and signed metadata.

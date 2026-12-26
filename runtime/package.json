@@ -4,6 +4,6 @@
   "private": true,
   "description": "Minimal launch-time Electron runtime for Purple Dragon PowerTools by Purple Dragon Foundation Ltd.",
   "dependencies": {
-    "electron": "44.2.0"
+    "electron": "44.13.3"
   }
 }

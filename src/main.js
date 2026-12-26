@@ -1310,7 +1310,7 @@ $items | ConvertTo-Json -Depth 5 -Compress
       runPowerShell(antivirusScript, 4500),
       runPowerShell(platformScript, 3000),
       runPowerShell(bitLockerScript, 12000),
-      runPowerShell(hotfixScript, 4500),
+      runPowerShell(hotfixScript, 12000),
       runPowerShell(eventsScript, 3500)
     ]);
 

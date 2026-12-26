@@ -90,7 +90,7 @@ jobs:
           $pkg = Get-Content package.json -Raw | ConvertFrom-Json
           if ($pkg.version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw "Invalid semantic package version: $($pkg.version)" }
           if ($pkg.main -ne 'src/main.js') { throw "Unexpected Electron main entry: $($pkg.main)" }
-          if ($pkg.devDependencies.electron -ne '44.2.0') { throw "Electron pin changed unexpectedly." }
+          if ($pkg.devDependencies.electron -ne '44.13.3') { throw "Electron pin changed unexpectedly." }
           if ($pkg.private -ne $true) { throw "package.json private must remain true to prevent accidental npm publication." }
 
       - name: Verify committed dependency locks
@@ -106,11 +106,11 @@ jobs:
           $pkg = Get-Content package.json -Raw | ConvertFrom-Json -AsHashtable
           if ($root.version -ne $pkg.version) { throw "Root lock version $($root.version) does not match package version $($pkg.version)." }
           if ($root.packages[''].version -ne $pkg.version) { throw "Root package lock entry version does not match package.json." }
-          if ($root.packages[''].devDependencies.electron -ne '44.2.0') { throw "Root Electron lock is not 44.2.0." }
+          if ($root.packages[''].devDependencies.electron -ne '44.13.3') { throw "Root Electron lock is not 44.13.3." }
 
           if ($runtime.lockfileVersion -ne 3) { throw "Runtime lockfileVersion must be 3." }
           if ($runtime.version -ne '1.6.4') { throw "Runtime lock version must be 1.6.4." }
-          if ($runtime.packages[''].dependencies.electron -ne '44.2.0') { throw "Runtime Electron lock is not 44.2.0." }
+          if ($runtime.packages[''].dependencies.electron -ne '44.13.3') { throw "Runtime Electron lock is not 44.13.3." }
           if ($runtime.packages.ContainsKey('..')) { throw "Runtime lock contains an unintended parent-package entry." }
           if ($runtime.packages.Keys | Where-Object { $_ -match 'purple-dragon-powertools' -and $_ -ne '' }) {
             throw "Runtime lock contains an unintended local PowerTools link."

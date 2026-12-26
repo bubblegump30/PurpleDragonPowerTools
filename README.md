@@ -4,7 +4,7 @@ A Windows system utility and AI command center by **Purple Dragon Foundation Ltd
 
 **[Download the latest release](https://github.com/bubblegump30/PurpleDragonPowerTools/releases/latest)** · [Release notes](docs/releases/) · [Changelog](CHANGELOG.md)
 
-Windows x64 · Electron 44.2.0 · MIT License
+Windows x64 · Electron 44.13.3 · MIT License
 
 ![Purple Dragon PowerTools dashboard](docs/screenshots/dashboard.svg)
 

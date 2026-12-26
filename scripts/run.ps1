@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $ProjectRoot
 
-$ExpectedElectronVersion = '44.2.0'
+$ExpectedElectronVersion = '44.13.3'
 $RuntimeRoot = Join-Path $ProjectRoot 'runtime'
 $RuntimeModule = Join-Path $RuntimeRoot 'node_modules\electron'
 $RuntimePackage = Join-Path $RuntimeModule 'package.json'
@@ -115,7 +115,7 @@ if (Test-CompatibleRuntimePackage $RuntimeModule $RuntimePackage) {
   }
 }
 
-# Reuse only an exact, complete Electron 44.2.0 runtime from a sibling release.
+# Reuse only an exact, complete Electron 44.13.3 runtime from a sibling release.
 if (-not $electron) {
   try {
     $releaseFolder = Split-Path -Parent $ProjectRoot
