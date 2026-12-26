@@ -1,4 +1,4 @@
-## v2.6.0 — Always Ready (Unreleased)
+## v2.6.0 — Always Ready
 
 - Added a tray icon: Open, Pause/Resume Automation, Quiet Mode, Check for Updates and Quit.
 - Closing the window asks once whether to keep running in the tray or quit, then remembers. Change it in Settings.
