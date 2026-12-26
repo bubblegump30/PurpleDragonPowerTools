@@ -3,6 +3,7 @@ const path = require('path');
 const workspace = require('./workspace');
 const statusTools = require('./status-notifications');
 const background = require('./background-mode');
+const { REBOOT_PENDING_SCRIPT, FIREWALL_PROFILES_SCRIPT } = require('./security-status');
 const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -1270,7 +1271,7 @@ $ErrorActionPreference='SilentlyContinue'
 $profiles = @()
 $source = $null
 try {
-  $profiles = @(Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name,Enabled,DefaultInboundAction,DefaultOutboundAction)
+  ${FIREWALL_PROFILES_SCRIPT}
   if ($profiles.Count -gt 0) { $source = 'Get-NetFirewallProfile' }
 } catch {}
 if ($profiles.Count -eq 0) {
@@ -1344,12 +1345,7 @@ $smart = [PSCustomObject]@{
 }
 
 try {
-  $rebootPending = (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending') -or
-                   (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired')
-  try {
-    $pfro = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager' -Name PendingFileRenameOperations -ErrorAction Stop).PendingFileRenameOperations
-    if ($pfro) { $rebootPending = $true }
-  } catch {}
+  ${REBOOT_PENDING_SCRIPT}
 } catch {}
 
 [PSCustomObject]@{
@@ -4369,9 +4365,7 @@ $sshClient=Read-Capability 'OpenSSH.Client~~~~0.0.1.0'
 $sshServer=Read-Capability 'OpenSSH.Server~~~~0.0.1.0'
 $wslFunctional=$false
 if(Test-Path "$env:WINDIR\\System32\\wsl.exe") { try { & "$env:WINDIR\\System32\\wsl.exe" --status *> $null; $wslFunctional=($LASTEXITCODE -eq 0) } catch {} }
-$pendingRename=$null
-try { $pendingRename=(Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager' -Name PendingFileRenameOperations -ErrorAction Stop).PendingFileRenameOperations } catch {}
-$rebootPending=[bool]((Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending') -or (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired') -or $pendingRename)
+${REBOOT_PENDING_SCRIPT}
 $result=[PSCustomObject]@{
   IsAdmin=[bool]$isAdmin
   OS=[PSCustomObject]@{ ProductName=[string]$cv.ProductName; EditionID=[string]$cv.EditionID; DisplayVersion=[string]$cv.DisplayVersion; Build=[string]$cv.CurrentBuildNumber; UBR=$cv.UBR }

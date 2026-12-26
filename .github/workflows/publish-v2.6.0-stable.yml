@@ -81,6 +81,8 @@ jobs:
           node scripts/test-status-notifications.js
           node --check src/background-mode.js
           node scripts/test-background-mode.js
+          node --check src/security-status.js
+          node scripts/test-security-status.js
           node scripts/test-dialog-focus.js
           node scripts/test-release-publisher.js
 

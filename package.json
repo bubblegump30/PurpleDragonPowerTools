@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
-    "verify:syntax": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node --check src/update-release.js && node --check src/update-verification.js && node --check src/update-transaction.js && node --check src/navigation.js && node --check src/workspace.js && node --check src/status-notifications.js && node --check src/background-mode.js",
+    "verify:syntax": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node --check src/update-release.js && node --check src/update-verification.js && node --check src/update-transaction.js && node --check src/navigation.js && node --check src/workspace.js && node --check src/status-notifications.js && node --check src/background-mode.js && node --check src/security-status.js",
     "dist:win": "electron-builder --win nsis portable",
     "pack:win": "electron-builder --win dir",
     "test:update-verification": "node scripts/test-update-verification.js",
@@ -19,7 +19,8 @@
     "test:navigation": "node scripts/test-navigation.js",
     "test:workspace": "node scripts/test-workspace.js",
     "test:status": "node scripts/test-status-notifications.js",
-    "test:background": "node scripts/test-background-mode.js"
+    "test:background": "node scripts/test-background-mode.js",
+    "test:security-status": "node scripts/test-security-status.js"
   },
   "devDependencies": {
     "electron": "44.2.0",
