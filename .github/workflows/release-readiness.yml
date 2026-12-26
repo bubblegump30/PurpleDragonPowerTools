@@ -81,6 +81,8 @@ jobs:
           node scripts/test-background-mode.js
           node --check src/security-status.js
           node scripts/test-security-status.js
+          node --check src/system-identity.js
+          node scripts/test-system-identity.js
 
       - name: Validate package metadata
         shell: pwsh

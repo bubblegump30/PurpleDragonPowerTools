@@ -667,7 +667,7 @@
     const uac = boolSecurity(sec.uac?.enabled, 'Enabled', 'Disabled'); securityState('#securityUac',uac.text,uac.state);
     const smartKnown = sec.smartScreen?.explorer != null || typeof sec.smartScreen?.appHostEnabled === 'boolean';
     const smartOff = String(sec.smartScreen?.explorer || '').toLowerCase()==='off' || sec.smartScreen?.appHostEnabled===false;
-    securityState('#securitySmartScreen', smartKnown ? (smartOff?'Review settings':String(sec.smartScreen?.explorer || 'Enabled')) : 'Unavailable', smartKnown ? (smartOff?'warn':'good') : 'neutral');
+    securityState('#securitySmartScreen', smartKnown ? (smartOff?(String(sec.smartScreen?.explorer||'').toLowerCase()==='off'?'Off':'Off for Store apps'):String(sec.smartScreen?.explorer || 'Enabled')) : 'Unavailable', smartKnown ? (smartOff?'warn':'good') : 'neutral');
 
     const fwRoot=$('#securityFirewallProfiles');
     if(fwRoot) fwRoot.innerHTML = fw.length ? fw.map(x=>`<div><span>${escapeHtml(x.Name || 'Profile')}</span><strong class="state-${x.Enabled===true?'good':'bad'}">${x.Enabled===true?'Enabled':'Disabled'}</strong></div>`).join('') : '<div class="empty">Firewall profile data unavailable.</div>';

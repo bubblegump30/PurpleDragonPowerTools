@@ -83,6 +83,8 @@ jobs:
           node scripts/test-background-mode.js
           node --check src/security-status.js
           node scripts/test-security-status.js
+          node --check src/system-identity.js
+          node scripts/test-system-identity.js
           node scripts/test-dialog-focus.js
           node scripts/test-release-publisher.js
 

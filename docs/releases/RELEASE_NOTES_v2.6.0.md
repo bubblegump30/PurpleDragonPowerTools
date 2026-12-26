@@ -10,5 +10,7 @@
 - The process list has sortable column headers, stays in place while you use it, and says when it shows only the first 220 processes.
 - Security Center and Feature Lab no longer report a restart when only leftover temporary files are waiting for deletion.
 - Security Center no longer shows enabled firewall profiles as disabled.
+- Hardware, BIOS, motherboard, Secure Boot, TPM and drive encryption details now load without administrator rights. One slow or refused Windows query no longer blanks the rest.
+- SmartScreen now says when it is off instead of "Review settings".
 
 The portable version does not offer Start with Windows. Executables remain unsigned; release integrity uses checksums and signed metadata.
