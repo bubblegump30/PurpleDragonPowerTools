@@ -31,6 +31,10 @@
     "appId": "com.kyleaustin85.purpledragonpowertools",
     "productName": "Purple Dragon PowerTools",
     "asar": true,
+    "electronLanguages": [
+      "en-US",
+      "en-GB"
+    ],
     "files": [
       "src/**/*",
       "!src/vendor/sensor-bridge/**/*",
@@ -64,6 +68,7 @@
     ],
     "copyright": "Copyright \u00a9 2026 Purple Dragon Foundation Ltd",
     "portable": {
+      "useZip": true,
       "artifactName": "Purple-Dragon-PowerTools-Portable-${version}-${arch}.${ext}"
     }
   },
